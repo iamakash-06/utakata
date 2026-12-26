@@ -7,6 +7,7 @@ long, not how long it will live. Kaplan-Meier uses every line, censored or not, 
 
 from __future__ import annotations
 
+import bisect
 import math
 import random
 from collections import Counter
@@ -37,6 +38,13 @@ class Curve:
     lines: int
     deaths: int
     follow_up: float  # the longest any line was observed, in days
+    ages: tuple[float, ...] = ()  # distinct observed ages in days, ascending
+    observed_from: tuple[int, ...] = ()  # lines observed at least ages[i] days
+
+    def at_risk(self, day: float) -> int:
+        """How many lines were followed for at least `day` days: how much the curve rests on."""
+        i = bisect.bisect_left(self.ages, day - 1e-9)
+        return self.observed_from[i] if i < len(self.ages) else 0
 
     def at(self, day: float) -> float | None:
         """Share still alive after `day` days, or None when no line was followed that long."""
@@ -75,14 +83,20 @@ def kaplan_meier(counts: Counts) -> Curve:
     s = 1.0
     times: list[float] = []
     values: list[float] = []
+    ages: list[float] = []
+    observed: list[int] = []
     for age in sorted(by_time):
         died, censored = by_time[age]
+        ages.append(age * HOUR)
+        observed.append(at_risk)
         if died:
             s *= 1 - died / at_risk
             times.append(age * HOUR)
             values.append(s)
         at_risk -= died + censored
-    return Curve(tuple(times), tuple(values), total, deaths, longest * HOUR)
+    return Curve(
+        tuple(times), tuple(values), total, deaths, longest * HOUR, tuple(ages), tuple(observed)
+    )
 
 
 def count(observations: Iterable[tuple[int, bool]]) -> Counter[tuple[int, bool]]:

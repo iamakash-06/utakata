@@ -70,6 +70,10 @@ def test_options_change_the_window(chai: Path, capsys) -> None:
             "--until",
             "2026-03-01",
             "--same-files",
+            "--include",
+            "chai/*",
+            "--exclude",
+            "\x1b[2J*",
         ]
     )
     data = json.loads(capsys.readouterr().out)
@@ -137,3 +141,9 @@ def test_skew_and_unobserved_notes(repo: GitRepo, capsys) -> None:
     main(["measure", "--repo", str(repo.path), "--resamples", "5"])
     out = capsys.readouterr().out
     assert "clock that ran backwards" in out and "stopped being observable" in out
+
+
+def test_globs_in_the_window_line_are_cleaned(chai: Path, capsys) -> None:
+    main(["measure", "--repo", str(chai), "--resamples", "0", "--include", "\x1b]0;x\x07*"])
+    out = capsys.readouterr().out
+    assert "\x1b" not in out and "\\x1b" in out

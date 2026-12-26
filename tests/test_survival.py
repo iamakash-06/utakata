@@ -116,3 +116,9 @@ def test_bootstrap_not_reached_and_nothing_to_do() -> None:
     assert result is not None and result.median.high is None
     assert bootstrap([], days=[1]) is None
     assert bootstrap(clusters, days=[1], resamples=0) is None
+
+
+@given(_OBS, st.floats(0, 2100 * HOUR))
+def test_at_risk_counts_lines_followed_that_long(obs, day) -> None:
+    curve = kaplan_meier(Counter(obs))
+    assert curve.at_risk(day) == sum(1 for a, _ in obs if a * HOUR >= day - 1e-9)

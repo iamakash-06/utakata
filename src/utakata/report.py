@@ -8,9 +8,11 @@ number never travels without what it means.
 from __future__ import annotations
 
 import json
+import math
 from datetime import UTC, datetime
 
 from utakata.analysis import AGENT, CLASSES, DAYS, MIXED, PERSON, Analysis, Group
+from utakata.safety import clean
 from utakata.survival import Curve, Interval
 
 DEFINITIONS = (
@@ -81,6 +83,22 @@ def _alive(group: Group, day: int) -> str:
     return text
 
 
+def _followed(group: Group, day: int) -> str:
+    return f"{group.curve.at_risk(day):,}" if group.lines else "-"
+
+
+def overlap(a: Analysis) -> str | None:
+    """One plain sentence on whether the two half-life intervals separate, or None."""
+    ivs = [a.groups[c].interval for c in CLASSES]
+    if any(iv is None or iv.median.low is None for iv in ivs):
+        return None
+    lows = [iv.median.low for iv in ivs if iv is not None]
+    highs = [math.inf if iv.median.high is None else iv.median.high for iv in ivs if iv]
+    if lows[0] > highs[1] or lows[1] > highs[0]:
+        return "The two half-life intervals do not overlap."
+    return "The two half-life intervals overlap, so this history does not separate them."
+
+
 def _killed(group: Group) -> str:
     total = sum(group.killed_by.values())
     if not total:
@@ -115,6 +133,8 @@ def _rows(a: Analysis) -> list[tuple[str, str, str]]:
     ]
     for d in DAYS:
         rows.append((f"still there at {d} days", _alive(g[AGENT], d), _alive(g[PERSON], d)))
+    for d in DAYS:
+        rows.append((f"lines followed {d} days", _followed(g[AGENT], d), _followed(g[PERSON], d)))
     rows.append(("removed by", _killed(g[AGENT]), _killed(g[PERSON])))
     rows.append(("how", _how(g[AGENT]), _how(g[PERSON])))
     return rows
@@ -134,6 +154,10 @@ def window(a: Analysis) -> str:
         start += " (the first agent line)"
     end = date(a.until) if a.until is not None else f"HEAD ({date(a.head_time)})"
     scope = "files with lines from both" if a.same_files else "all counted files"
+    if a.include:
+        scope += " matching " + ", ".join(clean(g, 60) for g in a.include)
+    if a.exclude:
+        scope += " except " + ", ".join(clean(g, 60) for g in a.exclude)
     return f"lines that landed from {start} to {end}, in {scope}"
 
 
@@ -183,6 +207,9 @@ def text(a: Analysis) -> str:
     out.append("")
     out.extend(chart({c: a.groups[c].curve for c in CLASSES if a.groups[c].lines}))
     notes = []
+    verdict = overlap(a)
+    if verdict:
+        notes.append(verdict)
     if a.skewed:
         notes.append(f"{a.skewed:,} lines had a commit clock that ran backwards; aged as zero.")
     if a.unobserved:
@@ -212,6 +239,7 @@ def as_dict(a: Analysis) -> dict:
             "half_life_days": g.curve.median(),
             "half_life_interval": _interval_json(g.interval.median if g.interval else None),
             "follow_up_days": g.curve.follow_up,
+            "followed": {str(d): g.curve.at_risk(d) for d in DAYS},
             "survival": {str(d): g.curve.at(d) for d in DAYS},
             "survival_interval": {
                 str(d): _interval_json(iv)
@@ -232,6 +260,8 @@ def as_dict(a: Analysis) -> dict:
             "until": a.until,
             "default": a.window_default,
             "same_files": a.same_files,
+            "include": list(a.include),
+            "exclude": list(a.exclude),
         },
         "files": a.files,
         "skewed_lines": a.skewed,
@@ -258,5 +288,6 @@ def markdown(a: Analysis) -> str:
         "|---|---|---|",
     ]
     out.extend(f"| {label} | {x} | {y} |" for label, x, y in _rows(a))
-    out += ["", DEFINITIONS, ""]
+    verdict = overlap(a)
+    out += ["", *([verdict, ""] if verdict else []), DEFINITIONS, ""]
     return "\n".join(out)

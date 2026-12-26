@@ -233,12 +233,21 @@ class Repo:
             args = ("diff-tree", "-r", "-z", "--raw", "-M", parent, commit)
         return parse_raw(self.run(*args))
 
-    def hunks(self, old_oid: str, new_oid: str, *, ignore_space: bool = True) -> list[Hunk] | None:
-        """Hunks from one blob to another, or None if git calls them binary."""
-        args = ["diff", "-U0", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"]
+    def patches(
+        self, parent: str | None, commit: str, *, ignore_space: bool = True
+    ) -> dict[tuple[str, str], list[Hunk] | None]:
+        """Hunks for every modified or renamed file at `commit`, keyed by (old oid, new oid).
+
+        One git call per commit rather than one per file. A pair git leaves out had only
+        whitespace changes (with `ignore_space`); None means git called the change binary.
+        """
+        if parent is None:
+            return {}
+        args = ["diff-tree", "-r", "-p", "-U0", "-M", "--full-index", "--diff-filter=MR"]
+        args += ["--no-color", "--no-ext-diff", "--no-textconv"]
         if ignore_space:
             args.append("-w")
-        return parse_hunks(self.run(*args, old_oid, new_oid))
+        return parse_patch(self.run(*args, parent, commit))
 
     def blame(self, commit: str, path: str, ranges: list[tuple[int, int]]) -> dict[int, str]:
         """Origin commit of each line in `ranges` (1-based, inclusive) of `path` at `commit`."""
@@ -301,6 +310,34 @@ def parse_raw(out: bytes) -> list[Change]:
             i += 2
         changes.append(Change(kind, old_mode, new_mode, old_oid, new_oid, old_path, new_path))
     return changes
+
+
+_INDEX = re.compile(rb"^index ([0-9a-f]+)\.\.([0-9a-f]+)")
+
+
+def parse_patch(out: bytes) -> dict[tuple[str, str], list[Hunk] | None]:
+    """Split `git diff-tree -p --full-index` output into hunks per (old oid, new oid)."""
+    result: dict[tuple[str, str], list[Hunk] | None] = {}
+    section: list[bytes] = []
+
+    def flush() -> None:
+        pair = None
+        for line in section:
+            if line.startswith(b"@@"):
+                break
+            match = _INDEX.match(line)
+            if match:
+                pair = (match[1].decode(), match[2].decode())
+        if pair is not None:
+            result[pair] = parse_hunks(b"\n".join(section))
+
+    for line in _lines(out):
+        if line.startswith(b"diff --git "):
+            flush()
+            section = []
+        section.append(line)
+    flush()
+    return result
 
 
 def parse_hunks(out: bytes) -> list[Hunk] | None:

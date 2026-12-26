@@ -57,6 +57,16 @@ def _parser() -> argparse.ArgumentParser:
         "--same-files", action="store_true", help="only files with lines from both classes"
     )
     m.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help="only lines born in paths matching this glob (* also matches /); repeatable",
+    )
+    m.add_argument(
+        "--exclude", action="append", default=[], metavar="GLOB", help="leave these paths out"
+    )
+    m.add_argument(
         "--count-whitespace", action="store_true", help="count whitespace-only edits as rewrites"
     )
     m.add_argument("--resamples", type=_positive, default=200, help="bootstrap resamples")
@@ -94,6 +104,8 @@ def _measure(args: argparse.Namespace) -> int:
             since=args.since,
             until=None if args.until is None else args.until + 86_399,
             same_files=args.same_files,
+            include=args.include,
+            exclude=args.exclude,
             resamples=args.resamples,
             seed=args.seed,
         )

@@ -62,6 +62,7 @@ class _Replayer:
         self.files: dict[str, list[Line]] = {}
         self.records: list[Record] = []
         self.unobserved_files = 0
+        self.patches: dict[tuple[str, str], list[Hunk] | None] = {}
 
     def _end(self, lines: list[Line], at: int, *, died: bool, killer: str | None, how: str):
         for line in lines:
@@ -77,6 +78,7 @@ class _Replayer:
 
     def commit(self, sha: str, parent: str | None, merge: bool, at: int) -> None:
         changes = self.repo.changes(parent, sha)
+        self.patches = self.repo.patches(parent, sha, ignore_space=self.ignore_space)
         # Take every old file out first, so a new file at a renamed file's old path in the same
         # commit cannot be mistaken for the renamed file.
         olds = [None if c.status == "A" else self.files.pop(c.old_path, None) for c in changes]
@@ -113,7 +115,10 @@ class _Replayer:
             return None
         if old is None:
             return self._add(change, sha, at)
-        hunks = self.repo.hunks(change.old_oid, change.new_oid, ignore_space=self.ignore_space)
+        pair = (change.old_oid, change.new_oid)
+        if pair not in self.patches and not self.ignore_space:
+            raise GitError(f"git gave no patch for {change.new_path}")
+        hunks = self.patches.get(pair, [])
         if hunks is None:
             self._censor(old, at)
             return None

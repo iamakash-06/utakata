@@ -9,7 +9,9 @@ had lines born in the window count, because some files are rewritten whoever wri
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Sequence
 from dataclasses import dataclass, field
+from fnmatch import fnmatchcase
 
 from utakata.attribution import Rules, reason
 from utakata.git import Repo
@@ -46,6 +48,8 @@ class Analysis:
     until: int | None
     window_default: bool
     same_files: bool
+    include: tuple[str, ...]
+    exclude: tuple[str, ...]
     files: int
     groups: dict[str, Group]
     skewed: int  # lines whose clock ran backwards, clamped to zero age
@@ -122,6 +126,8 @@ def analyse(
     since: int | None = None,
     until: int | None = None,
     same_files: bool = False,
+    include: Sequence[str] = (),
+    exclude: Sequence[str] = (),
     resamples: int = 200,
     seed: int = 0,
 ) -> Analysis:
@@ -134,7 +140,11 @@ def analyse(
         since = min(r.born for r in by_class[AGENT])
 
     def inside(rec: Record) -> bool:
-        return (since is None or rec.born >= since) and (until is None or rec.born <= until)
+        if (since is not None and rec.born < since) or (until is not None and rec.born > until):
+            return False
+        if include and not any(fnmatchcase(rec.path, g) for g in include):
+            return False
+        return not any(fnmatchcase(rec.path, g) for g in exclude)
 
     for c in CLASSES:
         by_class[c] = [r for r in by_class[c] if inside(r)]
@@ -154,6 +164,8 @@ def analyse(
         until=until,
         window_default=window_default,
         same_files=same_files,
+        include=tuple(include),
+        exclude=tuple(exclude),
         files=len({r.path for r in kept}),
         groups=groups,
         skewed=sum(1 for r in kept if r.ended < r.born),

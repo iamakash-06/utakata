@@ -93,3 +93,10 @@ def test_unobserved_lines_are_counted(repo: GitRepo) -> None:
     result = measure(repo)
     assert result.unobserved == 2
     assert result.groups["agent"].deaths == 0
+
+
+def test_include_and_exclude_globs(repo: GitRepo) -> None:
+    repo.commit({"src/a.py": "x\ny\n", "docs/b.md": "d\n", "src/gen/c.py": "c\n"}, author=AGENT)
+    result = measure(repo, include=["src/*"], exclude=["src/gen/*"])
+    assert result.groups["agent"].lines == 2 and result.files == 1
+    assert result.include == ("src/*",) and result.exclude == ("src/gen/*",)
