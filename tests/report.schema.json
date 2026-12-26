@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema", "head", "head_time", "mainline_commits", "merges", "window", "files",
+               "skewed_lines", "unobserved_lines", "resamples", "groups", "definitions"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {"const": 1},
+    "head": {"type": "string", "pattern": "^[0-9a-f]{40}([0-9a-f]{24})?$"},
+    "head_time": {"type": "integer"},
+    "mainline_commits": {"type": "integer", "minimum": 0},
+    "merges": {"type": "integer", "minimum": 0},
+    "window": {
+      "type": "object",
+      "required": ["since", "until", "default", "same_files"],
+      "additionalProperties": false,
+      "properties": {
+        "since": {"type": ["integer", "null"]},
+        "until": {"type": ["integer", "null"]},
+        "default": {"type": "boolean"},
+        "same_files": {"type": "boolean"}
+      }
+    },
+    "files": {"type": "integer", "minimum": 0},
+    "skewed_lines": {"type": "integer", "minimum": 0},
+    "unobserved_lines": {"type": "integer", "minimum": 0},
+    "resamples": {"type": "integer", "minimum": 0},
+    "definitions": {"type": "string"},
+    "groups": {
+      "type": "object",
+      "required": ["agent", "person"],
+      "additionalProperties": false,
+      "properties": {"agent": {"$ref": "#/$defs/group"}, "person": {"$ref": "#/$defs/group"}}
+    }
+  },
+  "$defs": {
+    "interval": {
+      "type": ["object", "null"],
+      "required": ["low", "high"],
+      "properties": {"low": {"type": ["number", "null"]}, "high": {"type": ["number", "null"]}}
+    },
+    "group": {
+      "type": "object",
+      "required": ["lines", "commits", "deaths", "half_life_days", "half_life_interval",
+                   "follow_up_days", "survival", "survival_interval", "killed_by", "how", "curve"],
+      "additionalProperties": false,
+      "properties": {
+        "lines": {"type": "integer", "minimum": 0},
+        "commits": {"type": "integer", "minimum": 0},
+        "deaths": {"type": "integer", "minimum": 0},
+        "half_life_days": {"type": ["number", "null"]},
+        "half_life_interval": {"$ref": "#/$defs/interval"},
+        "follow_up_days": {"type": "number", "minimum": 0},
+        "survival": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
+        "survival_interval": {"type": "object", "additionalProperties": {"$ref": "#/$defs/interval"}},
+        "killed_by": {"type": "object", "propertyNames": {"enum": ["agent", "person", "mixed"]},
+                      "additionalProperties": {"type": "integer"}},
+        "how": {"type": "object", "propertyNames": {"enum": ["replaced", "deleted"]},
+                "additionalProperties": {"type": "integer"}},
+        "curve": {"type": "array", "items": {"type": "array", "prefixItems": [{"type": "number"}, {"type": "number", "minimum": 0, "maximum": 1}], "minItems": 2, "maxItems": 2}}
+      }
+    }
+  }
+}
