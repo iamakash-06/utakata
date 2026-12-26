@@ -208,3 +208,8 @@ def test_verdict_and_apart_sentences() -> None:
         groups={"agent": replace(group, landed=400 * 86_400), "person": replace(group, landed=0)},
     )
     assert "landed far apart" in report.apart(far)
+
+
+def test_points_never_prints_minus_zero() -> None:
+    assert report.points(-0.003) == "0" and report.points(0.04) == "+4"
+    assert report.points(-0.126) == "-13"

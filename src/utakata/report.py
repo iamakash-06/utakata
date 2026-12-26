@@ -99,7 +99,7 @@ def verdict(a: Analysis) -> str | None:
     iv = a.gap.at[day]
     if iv.low is None or iv.high is None:
         return None
-    span = f"{iv.low * 100:+.0f} to {iv.high * 100:+.0f} points"
+    span = f"{points(iv.low)} to {points(iv.high)} points"
     if iv.low > 0:
         return (
             f"At {day} days, more agent lines than person lines are still there "
@@ -131,6 +131,12 @@ def apart(a: Analysis) -> str | None:
     )
 
 
+def points(share: float) -> str:
+    """A difference in shares as signed percentage points, with no "-0"."""
+    n = round(share * 100)
+    return "0" if n == 0 else f"{n:+d}"
+
+
 def _gap(a: Analysis, day: int) -> str:
     if a.gap is None or day not in a.gap.at:
         return "-"
@@ -138,7 +144,7 @@ def _gap(a: Analysis, day: int) -> str:
     iv = a.gap.at[day]
     if x is None or y is None or iv.low is None or iv.high is None:
         return "-"
-    return f"{(x - y) * 100:+.0f} points ({iv.low * 100:+.0f} to {iv.high * 100:+.0f})"
+    return f"{points(x - y)} points ({points(iv.low)} to {points(iv.high)})"
 
 
 def _killed(group: Group) -> str:
