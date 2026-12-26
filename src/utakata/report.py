@@ -294,3 +294,102 @@ def markdown(a: Analysis) -> str:
     verdict = overlap(a)
     out += ["", *([verdict, ""] if verdict else []), DEFINITIONS, ""]
     return "\n".join(out)
+
+
+_COLOURS = {AGENT: "#c2410c", PERSON: "#1d4ed8"}
+_DASH = {AGENT: "", PERSON: ' stroke-dasharray="7 4"'}
+
+
+def _svg(a: Analysis, width: int = 720, height: int = 340) -> str:
+    left, right, top, bottom = 52, 16, 16, 40
+    plot_w, plot_h = width - left - right, height - top - bottom
+    curves = {c: a.groups[c].curve for c in CLASSES if a.groups[c].lines}
+    span = max((c.follow_up for c in curves.values()), default=0.0) or 1.0
+
+    def x(day: float) -> float:
+        return left + plot_w * min(day, span) / span
+
+    def y(share: float) -> float:
+        return top + plot_h * (1 - share)
+
+    parts = [
+        f'<svg viewBox="0 0 {width} {height}" role="img" '
+        'aria-label="Share of lines still there, by age in days">'
+    ]
+    for share in (0, 0.25, 0.5, 0.75, 1):
+        parts.append(
+            f'<line x1="{left}" x2="{width - right}" y1="{y(share):.1f}" y2="{y(share):.1f}" '
+            'stroke="#e5e7eb"/>'
+            f'<text x="{left - 8}" y="{y(share) + 4:.1f}" text-anchor="end">'
+            f"{share * 100:.0f}%</text>"
+        )
+    for i in range(5):
+        day = span * i / 4
+        parts.append(
+            f'<text x="{x(day):.1f}" y="{height - bottom + 18}" text-anchor="middle">'
+            f"{day:.0f}</text>"
+        )
+    parts.append(
+        f'<text x="{left + plot_w / 2:.1f}" y="{height - 4}" text-anchor="middle">'
+        "age in days since the line landed</text>"
+    )
+    for name, curve in curves.items():
+        d = [f"M{x(0):.1f},{y(1):.1f}"]
+        for t, s in zip(curve.times, curve.survival, strict=True):
+            d.append(f"H{x(t):.1f}V{y(s):.1f}")
+        d.append(f"H{x(curve.follow_up):.1f}")
+        parts.append(
+            f'<path d="{"".join(d)}" fill="none" stroke="{_COLOURS[name]}" stroke-width="2.5"'
+            f"{_DASH[name]}/>"
+        )
+        median = curve.median()
+        if median is not None:
+            parts.append(
+                f'<line x1="{x(median):.1f}" x2="{x(median):.1f}" y1="{y(0.5):.1f}" '
+                f'y2="{y(0):.1f}" stroke="{_COLOURS[name]}" stroke-dasharray="2 3"/>'
+            )
+    parts.append("</svg>")
+    return "".join(parts)
+
+
+def html(a: Analysis) -> str:
+    """One self-contained page: no scripts, no external requests."""
+    from html import escape
+
+    rows = "".join(
+        f"<tr><th>{escape(label)}</th><td>{escape(x)}</td><td>{escape(y)}</td></tr>"
+        for label, x, y in _rows(a)
+    )
+    verdict = overlap(a)
+    return f"""<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>utakata: {escape(a.head[:10])}</title>
+<style>
+body{{font:16px/1.5 system-ui,sans-serif;max-width:780px;margin:2rem auto;padding:0 1rem;
+color:#111827}}
+h1{{font-size:1.4rem;margin:0}} .sub{{color:#4b5563;margin:.2rem 0 1.2rem}}
+svg{{width:100%;height:auto;font-size:12px;fill:#374151}}
+.key span{{display:inline-block;margin-right:1.2rem}}
+.key i{{display:inline-block;width:28px;height:0;border-top:3px solid;vertical-align:middle;
+margin-right:.4rem}}
+table{{border-collapse:collapse;width:100%;margin:1rem 0}}
+th,td{{text-align:left;padding:.3rem .5rem;border-bottom:1px solid #e5e7eb;font-weight:normal}}
+th{{color:#4b5563}} thead th{{font-weight:600;color:#111827}}
+.small{{font-size:.85rem;color:#4b5563}}
+</style></head><body>
+<h1>How long lines last on the main line</h1>
+<p class="sub">HEAD <code>{escape(a.head[:10])}</code> ({date(a.head_time)}),
+{a.mainline:,} main-line commits. Window: {escape(window(a))}; {a.files:,} files.</p>
+<p class="key"><span><i style="border-color:{_COLOURS[AGENT]}"></i>agent-written lines</span>
+<span><i style="border-color:{_COLOURS[PERSON]};border-top-style:dashed"></i>
+person-written lines</span>
+<span class="small">dotted: half-life</span></p>
+{_svg(a)}
+<table><thead><tr><th></th><th>agent</th><th>person</th></tr></thead><tbody>{rows}</tbody></table>
+{f"<p>{escape(verdict)}</p>" if verdict else ""}
+<p class="small">{escape(DEFINITIONS)}</p>
+<p class="small">{escape(GITCLEAR_NOTE)}</p>
+</body></html>
+"""

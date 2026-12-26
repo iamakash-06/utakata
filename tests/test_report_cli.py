@@ -147,3 +147,28 @@ def test_globs_in_the_window_line_are_cleaned(chai: Path, capsys) -> None:
     main(["measure", "--repo", str(chai), "--resamples", "0", "--include", "\x1b]0;x\x07*"])
     out = capsys.readouterr().out
     assert "\x1b" not in out and "\\x1b" in out
+
+
+def test_html_is_self_contained_and_escaped(chai: Path, capsys) -> None:
+    glob = "<script>alert(1)</script>*"
+    assert (
+        main(
+            [
+                "measure",
+                "--repo",
+                str(chai),
+                "--format",
+                "html",
+                "--resamples",
+                "20",
+                "--exclude",
+                glob,
+            ]
+        )
+        == 0
+    )
+    page = capsys.readouterr().out
+    assert page.startswith("<!doctype html>") and "<svg" in page and '<path d="M' in page
+    assert "<script" not in page and "&lt;script&gt;" in page
+    assert "src=" not in page and "http://" not in page and "https://" not in page
+    assert "default-src 'none'" in page

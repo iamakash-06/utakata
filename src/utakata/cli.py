@@ -71,7 +71,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     m.add_argument("--resamples", type=_positive, default=200, help="bootstrap resamples")
     m.add_argument("--seed", type=int, default=0, help="bootstrap seed")
-    m.add_argument("--format", choices=["text", "json", "markdown"], default="text")
+    m.add_argument("--format", choices=["text", "json", "markdown", "html"], default="text")
 
     a = sub.add_parser("agents", help="which main-line commits count as agent-written, and why")
     common(a)
@@ -109,7 +109,12 @@ def _measure(args: argparse.Namespace) -> int:
             resamples=args.resamples,
             seed=args.seed,
         )
-    render = {"text": report.text, "json": report.as_json, "markdown": report.markdown}
+    render = {
+        "text": report.text,
+        "json": report.as_json,
+        "markdown": report.markdown,
+        "html": report.html,
+    }
     sys.stdout.write(render[args.format](result))
     return 0
 
