@@ -89,11 +89,14 @@ def _followed(group: Group, day: int) -> str:
 
 def overlap(a: Analysis) -> str | None:
     """One plain sentence on whether the two half-life intervals separate, or None."""
-    ivs = [a.groups[c].interval for c in CLASSES]
-    if any(iv is None or iv.median.low is None for iv in ivs):
-        return None
-    lows = [iv.median.low for iv in ivs if iv is not None]
-    highs = [math.inf if iv.median.high is None else iv.median.high for iv in ivs if iv]
+    lows: list[float] = []
+    highs: list[float] = []
+    for name in CLASSES:
+        iv = a.groups[name].interval
+        if iv is None or iv.median.low is None:
+            return None
+        lows.append(iv.median.low)
+        highs.append(math.inf if iv.median.high is None else iv.median.high)
     if lows[0] > highs[1] or lows[1] > highs[0]:
         return "The two half-life intervals do not overlap."
     return "The two half-life intervals overlap, so this history does not separate them."
