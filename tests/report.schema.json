@@ -2,7 +2,8 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "required": ["schema", "head", "head_time", "mainline_commits", "merges", "window", "files",
-               "skewed_lines", "unobserved_lines", "resamples", "groups", "definitions"],
+               "skewed_lines", "unobserved_lines", "resamples", "groups", "agent_minus_person",
+               "notes", "definitions"],
   "additionalProperties": false,
   "properties": {
     "schema": {"const": 1},
@@ -28,6 +29,8 @@
     "unobserved_lines": {"type": "integer", "minimum": 0},
     "resamples": {"type": "integer", "minimum": 0},
     "definitions": {"type": "string"},
+    "notes": {"type": "array", "items": {"type": "string"}},
+    "agent_minus_person": {"type": "object", "additionalProperties": {"$ref": "#/$defs/interval"}},
     "groups": {
       "type": "object",
       "required": ["agent", "person"],
@@ -44,7 +47,8 @@
     "group": {
       "type": "object",
       "required": ["lines", "commits", "deaths", "half_life_days", "half_life_interval",
-                   "follow_up_days", "followed", "survival", "survival_interval", "killed_by", "how", "curve"],
+                   "follow_up_days", "followed", "survival", "survival_interval", "landed_median", "killed_by", "how",
+                   "curve"],
       "additionalProperties": false,
       "properties": {
         "lines": {"type": "integer", "minimum": 0},
@@ -56,6 +60,7 @@
         "followed": {"type": "object", "additionalProperties": {"type": "integer", "minimum": 0}},
         "survival": {"type": "object", "additionalProperties": {"type": ["number", "null"]}},
         "survival_interval": {"type": "object", "additionalProperties": {"$ref": "#/$defs/interval"}},
+        "landed_median": {"type": ["integer", "null"]},
         "killed_by": {"type": "object", "propertyNames": {"enum": ["agent", "person", "mixed"]},
                       "additionalProperties": {"type": "integer"}},
         "how": {"type": "object", "propertyNames": {"enum": ["replaced", "deleted"]},

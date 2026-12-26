@@ -172,3 +172,39 @@ def test_html_is_self_contained_and_escaped(chai: Path, capsys) -> None:
     assert "<script" not in page and "&lt;script&gt;" in page
     assert "src=" not in page and "http://" not in page and "https://" not in page
     assert "default-src 'none'" in page
+
+
+def test_verdict_and_apart_sentences() -> None:
+    from dataclasses import replace
+
+    from utakata.analysis import Analysis, Group
+    from utakata.survival import Difference, Interval
+
+    curve = Curve((), (), 1, 0, 100.0)
+    group = Group("agent", 1, 1, 0, curve, None, {}, {}, 0)
+    base = Analysis(
+        "a" * 40,
+        0,
+        1,
+        0,
+        None,
+        None,
+        True,
+        False,
+        (),
+        (),
+        1,
+        {"agent": group, "person": replace(group, name="person")},
+        0,
+        0,
+    )
+    assert report.verdict(base) is None and report.apart(base) is None
+    gap = lambda lo, hi: Difference(10, {90: Interval(lo, hi)}, None)  # noqa: E731
+    assert "more agent lines" in report.verdict(replace(base, gap=gap(0.01, 0.2)))
+    assert "fewer agent lines" in report.verdict(replace(base, gap=gap(-0.2, -0.01)))
+    assert "includes zero" in report.verdict(replace(base, gap=gap(-0.2, 0.1)))
+    far = replace(
+        base,
+        groups={"agent": replace(group, landed=400 * 86_400), "person": replace(group, landed=0)},
+    )
+    assert "landed far apart" in report.apart(far)

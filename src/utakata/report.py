@@ -8,7 +8,6 @@ number never travels without what it means.
 from __future__ import annotations
 
 import json
-import math
 from datetime import UTC, datetime
 
 from utakata.analysis import AGENT, CLASSES, DAYS, MIXED, PERSON, Analysis, Group
@@ -87,19 +86,59 @@ def _followed(group: Group, day: int) -> str:
     return f"{group.curve.at_risk(day):,}" if group.lines else "-"
 
 
-def overlap(a: Analysis) -> str | None:
-    """One plain sentence on whether the two half-life intervals separate, or None."""
-    lows: list[float] = []
-    highs: list[float] = []
-    for name in CLASSES:
-        iv = a.groups[name].interval
-        if iv is None or iv.median.low is None:
-            return None
-        lows.append(iv.median.low)
-        highs.append(math.inf if iv.median.high is None else iv.median.high)
-    if lows[0] > highs[1] or lows[1] > highs[0]:
-        return "The two half-life intervals do not overlap."
-    return "The two half-life intervals overlap, so this history does not separate them."
+# Agent and person lines that landed this far apart (median landing) mix in how fast the
+# repository itself changed over time.
+APART_DAYS = 180
+
+
+def verdict(a: Analysis) -> str | None:
+    """One plain sentence on the gap at the latest day both curves reach, or None."""
+    if a.gap is None or not a.gap.at:
+        return None
+    day = max(a.gap.at)
+    iv = a.gap.at[day]
+    if iv.low is None or iv.high is None:
+        return None
+    span = f"{iv.low * 100:+.0f} to {iv.high * 100:+.0f} points"
+    if iv.low > 0:
+        return (
+            f"At {day} days, more agent lines than person lines are still there "
+            f"(95% interval for agent minus person: {span})."
+        )
+    if iv.high < 0:
+        return (
+            f"At {day} days, fewer agent lines than person lines are still there "
+            f"(95% interval for agent minus person: {span})."
+        )
+    return (
+        f"At {day} days, the 95% interval for agent minus person ({span}) includes zero, "
+        "so this history does not show a difference there."
+    )
+
+
+def apart(a: Analysis) -> str | None:
+    """A warning when the two classes landed in different periods, or None."""
+    landed = [a.groups[c].landed for c in CLASSES]
+    if any(t is None for t in landed):
+        return None
+    first, second = (t for t in landed if t is not None)
+    if abs(first - second) <= APART_DAYS * 86_400:
+        return None
+    return (
+        f"Agent and person lines landed far apart (median {date(first)} and {date(second)}), "
+        "so the comparison also measures how fast the repository changed over time; "
+        "--since narrows the window."
+    )
+
+
+def _gap(a: Analysis, day: int) -> str:
+    if a.gap is None or day not in a.gap.at:
+        return "-"
+    x, y = a.groups[AGENT].curve.at(day), a.groups[PERSON].curve.at(day)
+    iv = a.gap.at[day]
+    if x is None or y is None or iv.low is None or iv.high is None:
+        return "-"
+    return f"{(x - y) * 100:+.0f} points ({iv.low * 100:+.0f} to {iv.high * 100:+.0f})"
 
 
 def _killed(group: Group) -> str:
@@ -138,6 +177,9 @@ def _rows(a: Analysis) -> list[tuple[str, str, str]]:
         rows.append((f"still there at {d} days", _alive(g[AGENT], d), _alive(g[PERSON], d)))
     for d in DAYS:
         rows.append((f"lines followed {d} days", _followed(g[AGENT], d), _followed(g[PERSON], d)))
+    for d in sorted(a.gap.at) if a.gap else ():
+        rows.append((f"agent minus person at {d} days", _gap(a, d), ""))
+    rows.append(("landed (median)", date(g[AGENT].landed), date(g[PERSON].landed)))
     rows.append(("removed by", _killed(g[AGENT]), _killed(g[PERSON])))
     rows.append(("how", _how(g[AGENT]), _how(g[PERSON])))
     return rows
@@ -209,10 +251,7 @@ def text(a: Analysis) -> str:
     out.extend(f"{label:<{w0}}  {x:<{w1}}  {y}" for label, x, y in rows)
     out.append("")
     out.extend(chart({c: a.groups[c].curve for c in CLASSES if a.groups[c].lines}))
-    notes = []
-    verdict = overlap(a)
-    if verdict:
-        notes.append(verdict)
+    notes = [n for n in (verdict(a), apart(a)) if n]
     if a.skewed:
         notes.append(f"{a.skewed:,} lines had a commit clock that ran backwards; aged as zero.")
     if a.unobserved:
@@ -248,6 +287,7 @@ def as_dict(a: Analysis) -> dict:
                 str(d): _interval_json(iv)
                 for d, iv in (g.interval.at if g.interval else {}).items()
             },
+            "landed_median": g.landed,
             "killed_by": g.killed_by,
             "how": g.how,
             "curve": [[t, s] for t, s in zip(g.curve.times, g.curve.survival, strict=True)],
@@ -273,6 +313,10 @@ def as_dict(a: Analysis) -> dict:
             (g.interval.resamples for g in a.groups.values() if g.interval is not None), 0
         ),
         "groups": groups,
+        "agent_minus_person": {
+            str(d): _interval_json(iv) for d, iv in (a.gap.at if a.gap else {}).items()
+        },
+        "notes": [n for n in (verdict(a), apart(a)) if n],
         "definitions": DEFINITIONS,
     }
 
@@ -291,8 +335,8 @@ def markdown(a: Analysis) -> str:
         "|---|---|---|",
     ]
     out.extend(f"| {label} | {x} | {y} |" for label, x, y in _rows(a))
-    verdict = overlap(a)
-    out += ["", *([verdict, ""] if verdict else []), DEFINITIONS, ""]
+    notes = [n for n in (verdict(a), apart(a)) if n]
+    out += ["", *[f"{n}\n" for n in notes], DEFINITIONS, ""]
     return "\n".join(out)
 
 
@@ -360,7 +404,7 @@ def html(a: Analysis) -> str:
         f"<tr><th>{escape(label)}</th><td>{escape(x)}</td><td>{escape(y)}</td></tr>"
         for label, x, y in _rows(a)
     )
-    verdict = overlap(a)
+    notes = "".join(f"<p>{escape(n)}</p>" for n in (verdict(a), apart(a)) if n)
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -388,7 +432,7 @@ person-written lines</span>
 <span class="small">dotted: half-life</span></p>
 {_svg(a)}
 <table><thead><tr><th></th><th>agent</th><th>person</th></tr></thead><tbody>{rows}</tbody></table>
-{f"<p>{escape(verdict)}</p>" if verdict else ""}
+{notes}
 <p class="small">{escape(DEFINITIONS)}</p>
 <p class="small">{escape(GITCLEAR_NOTE)}</p>
 </body></html>

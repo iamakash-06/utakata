@@ -162,3 +162,53 @@ def bootstrap(
         _interval(medians),
         {d: _interval(v) for d, v in at.items() if len(v) >= resamples // 2},
     )
+
+
+@dataclass(frozen=True)
+class Difference:
+    """Bootstrap intervals for one class minus another, each resampled on its own commits."""
+
+    resamples: int
+    at: dict[int, Interval]  # day -> interval for survival(a) - survival(b)
+    median: Interval | None  # None unless both medians were reached in every resample
+
+
+def difference(
+    a: Sequence[Counts],
+    b: Sequence[Counts],
+    days: Sequence[int],
+    resamples: int = 200,
+    seed: int = 0,
+) -> Difference | None:
+    """95% intervals for the difference between two classes, resampling whole commits.
+
+    Comparing two separate intervals for overlap is far too strict a test; the interval of the
+    difference itself is the honest one. A day past either resample's follow-up is skipped.
+    """
+    if resamples <= 0 or not a or not b:
+        return None
+    rng = random.Random(seed)  # noqa: S311  a seeded resample, not a secret
+    at: dict[int, list[float]] = {d: [] for d in days}
+    medians: list[float] = []
+    finite = True
+    for _ in range(resamples):
+        curves = []
+        for clusters in (a, b):
+            merged: Counter[tuple[int, bool]] = Counter()
+            for cluster in rng.choices(clusters, k=len(clusters)):
+                merged.update(cluster)
+            curves.append(kaplan_meier(merged))
+        for d in days:
+            first, second = curves[0].at(d), curves[1].at(d)
+            if first is not None and second is not None:
+                at[d].append(first - second)
+        m1, m2 = curves[0].median(), curves[1].median()
+        if m1 is None or m2 is None:
+            finite = False
+        else:
+            medians.append(m1 - m2)
+    return Difference(
+        resamples,
+        {d: _interval(v) for d, v in at.items() if len(v) >= resamples // 2},
+        _interval(medians) if finite and medians else None,
+    )

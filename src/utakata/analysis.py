@@ -16,7 +16,16 @@ from fnmatch import fnmatchcase
 from utakata.attribution import Rules, reason
 from utakata.git import Repo
 from utakata.replay import Record, Replay
-from utakata.survival import Bootstrap, Counts, Curve, bootstrap, hours, kaplan_meier
+from utakata.survival import (
+    Bootstrap,
+    Counts,
+    Curve,
+    Difference,
+    bootstrap,
+    difference,
+    hours,
+    kaplan_meier,
+)
 
 AGENT = "agent"
 PERSON = "person"
@@ -36,6 +45,8 @@ class Group:
     interval: Bootstrap | None
     killed_by: dict[str, int]  # class of the commit that removed the line -> lines
     how: dict[str, int]  # replaced, deleted
+    landed: int | None  # median landing time of the group's lines
+    clusters: tuple[Counts, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -54,6 +65,7 @@ class Analysis:
     groups: dict[str, Group]
     skewed: int  # lines whose clock ran backwards, clamped to zero age
     unobserved: int  # lines censored because their file became unreadable
+    gap: Difference | None = None  # agent minus person
     agent_reasons: dict[str, int] = field(default_factory=dict)
 
 
@@ -106,6 +118,7 @@ def _group(name: str, records: list[Record], classify: Classifier, resamples: in
     for cluster in clusters.values():
         merged.update(cluster)
     ordered: list[Counts] = [clusters[k] for k in sorted(clusters)]
+    births = sorted(r.born for r in records)
     return Group(
         name=name,
         lines=len(records),
@@ -115,6 +128,8 @@ def _group(name: str, records: list[Record], classify: Classifier, resamples: in
         interval=bootstrap(ordered, BOOTSTRAP_DAYS, resamples, seed),
         killed_by=dict(killed),
         how=dict(how),
+        landed=births[len(births) // 2] if births else None,
+        clusters=tuple(ordered),
     )
 
 
@@ -174,5 +189,8 @@ def analyse(
         groups=groups,
         skewed=sum(1 for r in kept if r.ended < r.born),
         unobserved=sum(1 for r in kept if r.how == "unobserved"),
+        gap=difference(
+            groups[AGENT].clusters, groups[PERSON].clusters, BOOTSTRAP_DAYS, resamples, seed + 1
+        ),
         agent_reasons=dict(classify.reasons),
     )

@@ -122,3 +122,35 @@ def test_bootstrap_not_reached_and_nothing_to_do() -> None:
 def test_at_risk_counts_lines_followed_that_long(obs, day) -> None:
     curve = kaplan_meier(Counter(obs))
     assert curve.at_risk(day) == sum(1 for a, _ in obs if a * HOUR >= day - 1e-9)
+
+
+def test_difference_interval_can_exclude_zero_while_separate_intervals_overlap() -> None:
+    from utakata.survival import difference
+
+    a = [
+        Counter({(24 * 30, True): 1}) if i < 112 else Counter({(24 * 200, False): 1})
+        for i in range(200)
+    ]
+    b = [
+        Counter({(24 * 30, True): 1}) if i < 88 else Counter({(24 * 200, False): 1})
+        for i in range(200)
+    ]
+    one = bootstrap(a, days=[90], resamples=1000, seed=3)
+    two = bootstrap(b, days=[90], resamples=1000, seed=4)
+    assert one is not None and two is not None
+    assert one.at[90].high >= two.at[90].low  # the separate intervals overlap
+    gap = difference(a, b, days=[90], resamples=1000, seed=5)
+    assert gap is not None
+    assert gap.at[90].high < 0  # but the difference itself excludes zero
+    assert gap.median is None  # b's median is never reached
+    assert difference([], b, days=[90]) is None
+
+
+def test_difference_of_medians_when_both_are_reached() -> None:
+    from utakata.survival import difference
+
+    a = [Counter({(24 * 5, True): 1}) for _ in range(20)]
+    b = [Counter({(24 * 50, True): 1}) for _ in range(20)]
+    gap = difference(a, b, days=[1], resamples=50, seed=0)
+    assert gap is not None and gap.median is not None
+    assert gap.median.low == gap.median.high == -45.0
