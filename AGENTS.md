@@ -4,7 +4,7 @@ Repo-wide rules are in the lab root `AGENTS.md`. This file is project-specific.
 
 ## What this is
 
-A survival analysis of lines in a git repository: how long agent-written lines last on the main line before they are rewritten or deleted, against person-written lines from the same months. Design: `docs/DESIGN.md`. Tasks: `PLAN.md`.
+A survival analysis of lines in a git repository: how long agent-written lines last on the main line before they are rewritten or deleted, against person-written lines from the same window. Design: `docs/DESIGN.md`. Tasks: `PLAN.md`.
 
 ## Commands
 

@@ -4,7 +4,7 @@ Last reviewed: none yet
 
 Started 25 December 2026 as round four idea 6, when Akash asked to keep building until his usage runs out. It extends his developer cognition thread: `unread` measures agent code nobody read, `thalaiyatti` measures reviews too fast to be reading, and utakata measures how long agent code lives once it lands.
 
-Goal: on stage, run `utakata measure --repo aider` on a public repository's full history and show two survival curves, agent lines and person lines from the same months, each with a half-life and a confidence interval, then show who rewrote the agent lines that died.
+Goal: on stage, run `utakata measure --repo aider` on a public repository's full history and show two survival curves, agent lines and person lines from the same window, each with a half-life and a confidence interval, then show who rewrote the agent lines that died.
 Design: `docs/DESIGN.md`. Test: `uv run pytest`.
 
 Rules for every task: write the failing test first, then `uv run pytest`, `uv run ruff check .`, `uv run ruff format --check .` and `uv run ty check src` must all pass. No runtime dependencies.
