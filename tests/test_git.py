@@ -148,3 +148,12 @@ def test_side_commits_of_a_merge(repo: GitRepo) -> None:
     repo.git("merge", "-q", "--no-edit", "side")
     with Repo(repo.path) as r:
         assert set(r.side_commits(repo.head())) == {one, two}
+
+
+def test_shallow_clones_are_refused(repo: GitRepo, tmp_path: Path) -> None:
+    repo.commit({"a.py": "x\n"})
+    repo.commit({"a.py": "y\n"})
+    shallow = tmp_path / "shallow"
+    repo.git("clone", "-q", "--depth", "1", f"file://{repo.path}", str(shallow))
+    with Repo(shallow) as r, pytest.raises(GitError, match="shallow"):
+        r.first_parent(r.resolve("HEAD"))

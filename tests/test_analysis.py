@@ -100,3 +100,11 @@ def test_include_and_exclude_globs(repo: GitRepo) -> None:
     result = measure(repo, include=["src/*"], exclude=["src/gen/*"])
     assert result.groups["agent"].lines == 2 and result.files == 1
     assert result.include == ("src/*",) and result.exclude == ("src/gen/*",)
+
+
+def test_default_window_starts_at_the_first_agent_line_in_scope(repo: GitRepo) -> None:
+    repo.commit({"docs/a.md": "agent notes\n"}, author=AGENT)
+    repo.commit({"src/old.py": "old\n"}, days=10)
+    repo.commit({"src/new.py": "new\n", "src/bot.py": "bot\n"}, author=AGENT, days=10)
+    result = measure(repo, include=["src/*"])
+    assert result.groups["person"].lines == 0  # src/old.py landed before agents wrote in src

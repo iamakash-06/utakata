@@ -135,19 +135,23 @@ def analyse(
     by_class: dict[str, list[Record]] = {c: [] for c in CLASSES}
     for rec in replayed.records:
         by_class[classify.of(rec.origin)].append(rec)
-    window_default = since is None
-    if since is None and by_class[AGENT]:
-        since = min(r.born for r in by_class[AGENT])
 
-    def inside(rec: Record) -> bool:
-        if (since is not None and rec.born < since) or (until is not None and rec.born > until):
-            return False
+    def in_scope(rec: Record) -> bool:
         if include and not any(fnmatchcase(rec.path, g) for g in include):
             return False
         return not any(fnmatchcase(rec.path, g) for g in exclude)
 
     for c in CLASSES:
-        by_class[c] = [r for r in by_class[c] if inside(r)]
+        by_class[c] = [r for r in by_class[c] if in_scope(r)]
+    window_default = since is None
+    if since is None and by_class[AGENT]:
+        since = min(r.born for r in by_class[AGENT])
+    for c in CLASSES:
+        by_class[c] = [
+            r
+            for r in by_class[c]
+            if (since is None or r.born >= since) and (until is None or r.born <= until)
+        ]
     if same_files:
         paths = {c: {r.path for r in by_class[c]} for c in CLASSES}
         shared = paths[AGENT] & paths[PERSON]

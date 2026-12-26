@@ -141,7 +141,9 @@ class Repo:
         return out.decode().strip()
 
     def first_parent(self, head: str) -> list[str]:
-        """The main line from the oldest commit to `head`."""
+        """The main line from the oldest commit to `head`. A shallow clone is refused."""
+        if self.run("rev-parse", "--is-shallow-repository").strip() == b"true":
+            raise GitError("this is a shallow clone; utakata needs the full history")
         out = self.run("rev-list", "--first-parent", "--reverse", head)
         return out.decode().split()
 
