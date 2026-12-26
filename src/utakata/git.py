@@ -1,8 +1,11 @@
 """The only module that runs git. Every call is an argument list, never a shell string.
 
 utakata runs git on repositories it did not make, so every call is hardened: the system and
-global config are not read, `core.fsmonitor` is off, and diff and blame never run an external
-diff command or a textconv filter, even if the repository's own `.git/config` names one.
+global config are not read, `core.fsmonitor` is off, diff and blame never run an external diff
+command or a textconv filter, git never fetches a missing object (a partial clone's lazy fetch
+would run the repository's own `core.sshCommand`), a bare repository hidden inside a working
+tree is never used, and git gets only the few environment variables it needs, so a token in the
+caller's environment cannot reach anything git starts.
 """
 
 from __future__ import annotations
@@ -17,7 +20,7 @@ from pathlib import Path
 
 # Blobs larger than this are not read; their lines are censored (see replay.py).
 MAX_BLOB = 2 * 1024 * 1024
-_SHA = re.compile(rb"^[0-9a-f]{40}$|^[0-9a-f]{64}$")
+_SHA = re.compile(rb"[0-9a-f]{40}|[0-9a-f]{64}")
 _HUNK = re.compile(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 _IDENT = re.compile(r"^(?P<name>.*?) <(?P<email>[^>]*)> (?P<time>-?\d+)(?: [+-]\d{4})?$")
 _SAFE = (
@@ -29,7 +32,13 @@ _SAFE = (
     "diff.external=",
     "-c",
     "log.showSignature=false",
+    "-c",
+    "protocol.allow=never",
+    "-c",
+    "safe.bareRepository=explicit",
 )
+# Only these pass through from the caller's environment.
+_KEEP = ("PATH", "HOME", "TMPDIR", "TEMP", "TMP", "SYSTEMROOT", "GIT_EXEC_PATH")
 
 
 class GitError(RuntimeError):
@@ -71,13 +80,15 @@ class Hunk:
 
 
 def _env() -> dict[str, str]:
-    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k == "GIT_EXEC_PATH"}
+    env = {k: os.environ[k] for k in _KEEP if k in os.environ}
     env.update(
         {
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_OPTIONAL_LOCKS": "0",
+            "GIT_NO_LAZY_FETCH": "1",
+            "GIT_NO_REPLACE_OBJECTS": "1",
             "LC_ALL": "C",
         }
     )
@@ -161,12 +172,13 @@ class Repo:
                 self._argv("cat-file", "--batch"),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 env=self._env,
             )
         cat = self._cat
         if cat.stdin is None or cat.stdout is None:  # pragma: no cover  always piped above
             raise GitError("git cat-file has no pipes")
-        if not _SHA.match(oid.encode()):
+        if not _SHA.fullmatch(oid.encode()):
             raise GitError(f"not an object id: {oid!r}")
         cat.stdin.write(oid.encode() + b"\n")
         cat.stdin.flush()
@@ -188,13 +200,14 @@ class Repo:
 
     def size(self, oid: str) -> int:
         """An object's size in bytes, without reading it."""
-        if not _SHA.match(oid.encode()):
+        if not _SHA.fullmatch(oid.encode()):
             raise GitError(f"not an object id: {oid!r}")
         if self._check is None:
             self._check = subprocess.Popen(  # noqa: S603  fixed argument list
                 self._argv("cat-file", "--batch-check"),
                 stdin=subprocess.PIPE,
                 stdout=subprocess.PIPE,
+                stderr=subprocess.DEVNULL,
                 env=self._env,
             )
         check = self._check
@@ -236,7 +249,12 @@ class Repo:
         return parse_raw(self.run(*args))
 
     def patches(
-        self, parent: str | None, commit: str, *, ignore_space: bool = True
+        self,
+        parent: str | None,
+        commit: str,
+        *,
+        ignore_space: bool = True,
+        max_blob: int = MAX_BLOB,
     ) -> dict[tuple[str, str], list[Hunk] | None]:
         """Hunks for every modified or renamed file at `commit`, keyed by (old oid, new oid).
 
@@ -245,7 +263,10 @@ class Repo:
         """
         if parent is None:
             return {}
-        args = ["diff-tree", "-r", "-p", "-U0", "-M", "--full-index", "--diff-filter=MR"]
+        # Above core.bigFileThreshold git calls a file binary without diffing it, so an
+        # oversized blob is never diffed or held in memory.
+        args = ["-c", f"core.bigFileThreshold={max_blob}"]
+        args += ["diff-tree", "-r", "-p", "-U0", "-M", "--full-index", "--diff-filter=MR"]
         args += ["--no-color", "--no-ext-diff", "--no-textconv"]
         if ignore_space:
             args.append("-w")
@@ -255,10 +276,20 @@ class Repo:
         """Origin commit of each line in `ranges` (1-based, inclusive) of `path` at `commit`."""
         if not ranges:
             return {}
-        args = ["blame", "--porcelain", "-w", "--no-textconv"]
+        # An empty --ignore-revs-file clears any list the repository's config sets, so a
+        # repository cannot shift who wrote a line by listing revisions for blame to skip.
+        args = ["blame", "--porcelain", "-w", "--no-textconv", "--ignore-revs-file="]
         for start, end in ranges:
             args += ["-L", f"{start},{end}"]
-        return parse_blame(self.run(*args, commit, "--", path))
+        try:
+            return parse_blame(self.run(*args, commit, "--", path))
+        except GitError as exc:
+            if "object name list" in str(exc):
+                raise GitError(
+                    "this repository's git config names a blame.ignoreRevsFile that does not "
+                    "exist; create the file or remove the setting"
+                ) from exc
+            raise
 
 
 # -- parsers (pure, tested directly) ---------------------------------------------------------
@@ -273,10 +304,17 @@ def parse_commit(sha: str, data: bytes) -> Commit:
     parents: list[str] = []
     author = ("", "")
     committed = 0
+    in_parents = True
     for line in head.split(b"\n"):
         key, _, value = line.partition(b" ")
+        if key == b"parent" and in_parents:
+            # git reads parents only straight after the tree line; a later one is ignored.
+            parents.append(value.decode("ascii", "replace"))
+            continue
+        if key != b"tree":
+            in_parents = False
         if key == b"parent":
-            parents.append(value.decode())
+            continue
         elif key in (b"author", b"committer"):
             match = _IDENT.match(_decode(value))
             if match is None:
@@ -295,7 +333,7 @@ def parse_raw(out: bytes) -> list[Change]:
     i = 0
     while i < len(fields) and fields[i]:
         meta = fields[i]
-        if _SHA.match(meta):  # diff-tree --root prints the commit id first
+        if _SHA.fullmatch(meta):  # diff-tree --root prints the commit id first
             i += 1
             continue
         parts = meta.lstrip(b":").split(b" ")
@@ -383,7 +421,7 @@ def parse_blame(out: bytes) -> dict[int, str]:
             continue
         expect_header = False
         parts = line.split(b" ")
-        if len(parts) not in (3, 4) or not _SHA.match(parts[0]) or not parts[2].isdigit():
+        if len(parts) not in (3, 4) or not _SHA.fullmatch(parts[0]) or not parts[2].isdigit():
             raise GitError(f"unexpected blame header: {line[:80]!r}")
         origins[int(parts[2])] = parts[0].decode()
     return origins
