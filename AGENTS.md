@@ -26,3 +26,4 @@ A survival analysis of lines in a git repository: how long agent-written lines l
 ## Status
 
 - 25 Dec 2026: design and plan written.
+- 26 Dec 2026: milestones 1 and 2 built; independent review found 10 issues, all fixed or documented with tests; runs on aider, fastmcp and python-sdk recorded in docs/RUNS.md; walkthrough written. Open: section Next in PLAN.md.

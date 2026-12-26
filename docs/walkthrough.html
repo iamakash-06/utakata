@@ -1,0 +1,565 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>utakata walkthrough</title>
+<meta name="claude:search" content="An in-depth walkthrough of utakata, a tool that replays a git history and measures how long agent-written lines last on the main line against person-written lines, as Kaplan-Meier survival curves with a half-life each. Pick a repository to see both curves and drag through the days, then read the architecture, data flow, code tour, decisions, review findings and a short quiz. Styled like still water with bubbles, deep teal with coral.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@700;800&family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7fbfa,#071a1f);--ink:light-dark(#0d2a31,#e3f1ef);--soft:light-dark(#46636a,#9fbcc0);--panel:light-dark(#e9f3f1,#0d262c);--line:light-dark(#cfe0dd,#1e3e45);--water:#0f3b46;--foam:#e8f6f3;--agent:light-dark(#d2482c,#ff8a6b);--person:light-dark(#1d6d86,#7fd1e0);--hi:light-dark(#d2482c,#ff8a6b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Figtree",system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere;font:14px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}html{scroll-padding-top:72px}
+h1,h2,h3{line-height:1.08;margin:1.6rem 0 .6rem}
+h1{font:800 clamp(40px,6vw,60px)/1.02 "Shippori Mincho",Georgia,serif;margin:0}
+h2{font:800 clamp(25px,3vw,33px)/1.1 "Shippori Mincho",Georgia,serif}
+h3{font-size:19px}
+p,li{max-width:72ch}a{color:var(--hi)}
+.wrap{max-width:1240px;margin:0 auto;padding:0 18px}
+header{background:var(--water);color:var(--foam);padding:32px 0 36px;position:relative;overflow:hidden}
+header .lede{font-size:18px;color:#c9e6e1;max-width:50ch;margin:.7rem 0 0}
+header .jp{font:700 18px "Shippori Mincho",serif;color:#9fd4cb;margin-left:.4rem}
+.hero{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:30px;align-items:start;position:relative}
+@media(max-width:900px){.hero{grid-template-columns:minmax(0,1fr)}}
+.bubbles{position:absolute;inset:0;pointer-events:none;opacity:.5}
+.bubbles i{position:absolute;border:1.5px solid #9fd4cb;border-radius:50%;animation:rise 9s ease-in infinite}
+@keyframes rise{from{transform:translateY(40px);opacity:0}20%{opacity:.8}to{transform:translateY(-260px);opacity:0}}
+@media(prefers-reduced-motion:reduce){.bubbles i{animation:none}}
+.figs{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.fig{border:1px solid #2d6470;padding:10px 14px;border-radius:8px;background:#0c323c}
+.fig b{display:block;font-size:26px;font-weight:800}.fig span{font-size:13px;color:#b9dad5}
+.fig.a b{color:#ff8a6b}.fig.p b{color:#7fd1e0}
+.lab{background:#0a2c35;border:1px solid #24545f;border-radius:14px;padding:16px;color:var(--foam)}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:8px}
+.pick button{min-height:44px;padding:0 14px;border-radius:22px;border:1px solid #3d7682;background:transparent;color:var(--foam);font:600 15px "Figtree",system-ui,sans-serif;cursor:pointer}
+.pick button[aria-pressed=true]{background:#e8f6f3;color:#0f3b46;border-color:#e8f6f3}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid #ff8a6b;outline-offset:2px}
+.setnote{font-size:14px;color:#b9dad5;margin:0 0 6px;min-height:1.5em}
+#chart{width:100%;height:280px;display:block}
+#chart text{fill:#b9dad5;font-size:12px}
+.slider{display:flex;align-items:center;gap:12px;margin:6px 0}
+.slider input{flex:1;accent-color:#ff8a6b;min-height:44px}
+.slider output{font-weight:800;min-width:6.5em;text-align:end}
+.read{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.read div{background:#0f3b46;border-radius:8px;padding:8px 10px;font-size:13.5px;color:#cfe8e4}
+.read b{display:block;font-size:22px;color:#fff}
+.read .a b{color:#ff8a6b}.read .p b{color:#7fd1e0}
+.verdict{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:#0f3b46;font-size:14.5px}
+.key{font-size:13px;color:#b9dad5;margin:4px 0 0}.key i{display:inline-block;width:26px;border-top:3px solid;vertical-align:middle;margin:0 6px 0 0}
+nav{background:var(--bg);border-bottom:1px solid var(--line)}
+@media(min-width:900px){nav{position:sticky;top:0;z-index:5}}
+nav .scroll{display:flex;gap:4px;padding:8px 0}
+nav a{padding:8px 10px;border-radius:6px;text-decoration:none;color:var(--ink);font-size:14.5px;white-space:nowrap;flex:none}
+nav a:hover{background:var(--panel)}
+main{padding:10px 0 50px}
+main h2{padding-top:26px;border-top:1px solid var(--line)}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:10px 0}
+th,td{border-bottom:1px solid var(--line);padding:8px;text-align:start;vertical-align:top}
+th{font-size:13.5px;color:var(--soft)}
+pre{background:#0a2c35;color:#e3f1ef;padding:14px;border-radius:8px;font-size:14px}
+pre code{font-size:13.5px;color:inherit}
+pre.mermaid{background:var(--panel);color:var(--ink);text-align:center}
+details{background:var(--panel);border-radius:8px;padding:8px 12px;margin:6px 0 12px}
+summary{cursor:pointer;font-weight:600;min-height:32px}
+blockquote{margin:0;padding:10px 14px;border-inline-start:4px solid var(--hi);background:var(--panel)}
+footer{border-top:1px solid var(--line);padding:20px 0;color:var(--soft);font-size:14px}
+@media(max-width:600px){table{font-size:13px}.read{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+<div class="bubbles" aria-hidden="true" id="bub"></div>
+<div class="wrap hero">
+<div>
+<h1>utakata<span class="jp">うたかた</span></h1>
+<p class="lede">How long does agent-written code live? utakata replays a repository's main line, follows every line from the commit that landed it to the commit that removed it, and draws two survival curves: agent lines and person lines.</p>
+<div class="figs" id="figs"></div>
+</div>
+<div class="lab" aria-label="Survival curves">
+<div class="pick" id="pick" role="group" aria-label="Repository"></div>
+<p class="setnote" id="setnote"></p>
+<svg id="chart" role="img" aria-label="Share of lines still there by age"></svg>
+<p class="key"><span><i style="border-color:#ff8a6b"></i>agent-written</span> &nbsp; <span><i style="border-color:#7fd1e0;border-top-style:dashed"></i>person-written</span></p>
+<div class="slider"><label for="day">Age</label><input id="day" type="range" min="0" max="365" value="90"><output id="dayout" for="day">90 days</output></div>
+<div class="read" id="read"></div>
+<p class="verdict" id="verdict"></p>
+</div>
+</div>
+</header>
+<nav><div class="wrap scroll"><a href="#1-why-this-exists">1. Why this exists</a><a href="#2-try-it-in-two-minutes">2. Try it in two minutes</a><a href="#3-architecture">3. Architecture</a><a href="#4-data-flow">4. Data flow</a><a href="#5-code-tour-reading-order">5. Code tour (reading order)</a><a href="#6-decisions">6. Decisions</a><a href="#7-considered-and-rejected">7. Considered and rejected</a><a href="#8-testing-and-security">8. Testing and security</a><a href="#10-how-to-extend-it">10. How to extend it</a><a href="#11-explain-it-back">11. Explain it back</a><a href="#glossary">Glossary</a></div></nav>
+<main class="wrap">
+<h2 id="1-why-this-exists">1. Why this exists</h2>
+<p>"Agents wrote 40% of our code" counts lines when they land. Nobody
+counts how long they stay. A line rewritten a week after it lands was a
+draft, a mistake or something nobody could build on; a line that is
+still there a year later is load-bearing. If agent lines die much
+sooner, the "lines written" number overstates what agents contribute and
+hides a cost: someone had to rewrite them.</p>
+<p>Three things come close and none answers it:</p>
+<ul>
+<li><strong>git-of-theseus</strong> (Erik Bernhardsson, 2016) draws
+Kaplan-Meier curves of the share of a commit's lines still present after
+x years, but never splits lines by who or what wrote them.</li>
+<li><strong>GitClear's churn reports</strong> (from "Coding on Copilot",
+2024) count lines "reverted or updated less than two weeks after being
+authored" and compare years, reading the AI effect from the change over
+time. They do not attribute a line to an agent or a person.</li>
+<li><strong>Code Lifespan Survival Analysis</strong> (Gurov, arXiv
+2606.04993, 2026) models TypeScript line deletion with Cox models and
+finds the repository is the strongest predictor. It does not look at
+agent authorship.</li>
+</ul>
+<p>utakata does the per-line version: every line, the commit that landed
+it, whether that commit was an agent's, and the commit that removed it.
+It is the third tool in Akash's developer cognition set:
+<code>unread</code> (agent code nobody read), <code>thalaiyatti</code>
+(reviews too fast to be reading), and utakata (agent code that does not
+last).</p>
+<p>The name is from the opening of the Hojoki (1212): utakata are the
+bubbles on still water that form and vanish, never staying long.</p>
+<h2 id="2-try-it-in-two-minutes">2. Try it in two minutes</h2>
+<pre class="sh"><code>git clone -b build/utakata https://github.com/iamakash-06/studio-lab &amp;&amp; cd studio-lab/projects/utakata
+uv sync
+uv run utakata demo /tmp/chai
+uv run utakata measure --repo /tmp/chai
+uv run utakata measure --repo /tmp/chai --format html &gt; chai.html</code></pre>
+<p>The demo is an invented tea stall's order system (made-up people,
+code and dates, built so the curves differ). You should see agent lines
+with a half-life of 40 days, person lines not halfway gone after 128
+days, and the verdict "At 90 days, fewer agent lines than person lines
+are still there (95% interval for agent minus person: -72 to -19
+points)". On a real repository, add <code>--include '*.py'</code> to
+measure code only.</p>
+<p>What the real runs found (<code>docs/RUNS.md</code>, 26 December
+2026, aider, fastmcp and the MCP python-sdk): in most windows the gap at
+90 days includes zero, so agent and person lines last about as long over
+the first three months. The half-lives look far apart (fastmcp 231
+against 500 days) but rest on few long-followed agent lines, and agent
+lines landed months later than person lines. Two windows do separate:
+fastmcp's Python lines landed since June 2026, where 16 points fewer
+agent lines were still there at 90 days (-28 to -2) and agents removed
+86% of their own dead lines; and aider's Python files that both wrote
+in, where 6 points more agent lines were still there (+2 to +10).</p>
+<h2 id="3-architecture">3. Architecture</h2>
+<pre class="mermaid">flowchart LR
+  CLI[cli.py] --&gt; G[git.py&lt;br/&gt;hardened runner]
+  CLI --&gt; R[replay.py&lt;br/&gt;line lists per file]
+  R --&gt; G
+  R --&gt; X[exclude.py&lt;br/&gt;what counts]
+  CLI --&gt; A[analysis.py&lt;br/&gt;classes, window, groups]
+  A --&gt; T[attribution.py&lt;br/&gt;agent or person]
+  A --&gt; S[survival.py&lt;br/&gt;Kaplan-Meier, bootstrap]
+  CLI --&gt; P[report.py&lt;br/&gt;text, JSON, Markdown, HTML]
+  P --&gt; C[safety.py&lt;br/&gt;clean]
+  G --&gt;|argument lists only| GIT[(git)]</pre>
+<ul>
+<li><strong>git.py</strong> is the only module that runs git. It hardens
+every call (no system or global config, no fsmonitor, no external diff
+or textconv, no lazy fetch, no bare repositories, a minimal environment)
+and parses git's output: raw diffs, patches, blame and commit objects
+through one long-lived <code>cat-file --batch</code>.</li>
+<li><strong>replay.py</strong> walks the first-parent history and keeps,
+for every tracked file, the list of its lines with their origin commit
+and landing time. It turns history into <code>Record</code>s: one per
+counted line, with its birth, its death or censoring, and its
+killer.</li>
+<li><strong>exclude.py</strong> decides what counts: no lockfiles,
+generated or vendored paths (rules copied from
+<code>thalaiyatti</code>), no symlinks or submodules, no blank
+lines.</li>
+<li><strong>attribution.py</strong> is copied from <code>unread</code>:
+a commit is an agent's when its author or a <code>Co-authored-by</code>
+trailer is a known agent identity, or it has a "Generated with"
+line.</li>
+<li><strong>analysis.py</strong> classifies each record, sets the
+comparison window, applies the path filters and builds one
+<code>Group</code> per class, plus the bootstrap interval for the
+gap.</li>
+<li><strong>survival.py</strong> is pure statistics: Kaplan-Meier from
+counts, the median, lines at risk, and two bootstraps that resample
+whole commits.</li>
+<li><strong>report.py</strong> renders the same <code>Analysis</code>
+four ways, and owns the verdict and the landing-date warning.</li>
+</ul>
+<h2 id="4-data-flow">4. Data flow</h2>
+<pre class="mermaid">sequenceDiagram
+  participant C as cli measure
+  participant G as git
+  participant R as replay
+  participant A as analysis
+  participant S as survival
+  C-&gt;&gt;G: resolve HEAD, refuse shallow clones
+  C-&gt;&gt;R: replay(HEAD)
+  loop each first-parent commit, oldest first
+    R-&gt;&gt;G: diff-tree --raw -M (what changed)
+    R-&gt;&gt;G: diff-tree -p -U0 -w (all patches in one call)
+    R-&gt;&gt;R: apply hunks: removed lines die, added lines are born
+    R-&gt;&gt;G: blame at merges (who wrote the merged lines)
+  end
+  R--&gt;&gt;C: records (born, ended, died, killer)
+  C-&gt;&gt;A: analyse(records)
+  A-&gt;&gt;A: agent or person per origin commit, window, globs
+  A-&gt;&gt;S: Kaplan-Meier per class, bootstrap per class and for the gap
+  A--&gt;&gt;C: Analysis
+  C-&gt;&gt;C: report as text, JSON, Markdown or HTML</pre>
+<p>The main path: for each main-line commit, git lists the changed files
+and their old and new blob ids. Files that were deleted kill their
+lines. Files that are added are read from the object store and every
+line is born. Modified and renamed files get their hunks from the
+commit's single patch call, paired by blob ids, and the hunks are
+applied in order: the old lines in a hunk die (replaced if the hunk adds
+lines, deleted if not) and the new lines are born. At a merge, the new
+lines' positions go to <code>git blame</code> so they belong to the
+commit on the merged branch that wrote them, while their landing time
+stays the merge's. At the end every surviving line is censored at
+<code>HEAD</code>'s time.</p>
+<p>The failure paths: a file that turns binary, over 2 MiB, a symlink or
+an excluded path is censored (we stopped seeing its lines, we did not
+see them die). A shallow clone, a bare repository, a missing object or a
+missing <code>blame.ignoreRevsFile</code> stops the run with one plain
+error and exit code 2, never a traceback and never a fetch.</p>
+<h2 id="5-code-tour-reading-order">5. Code tour (reading order)</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>#</th>
+<th>File</th>
+<th>Why it exists</th>
+<th>What to notice</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>1</td>
+<td><code>src/utakata/git.py</code></td>
+<td>Every git call and every parser</td>
+<td><code>_SAFE</code> and <code>_env()</code>: the hardening list.
+<code>patches()</code> pairs hunks to files by blob ids, so paths never
+need parsing. <code>parse_blame()</code> only reads a header at the
+start of an entry.</td>
+</tr>
+<tr class="even">
+<td>2</td>
+<td><code>src/utakata/exclude.py</code></td>
+<td>What counts</td>
+<td>The same path rules as <code>thalaiyatti</code>.</td>
+</tr>
+<tr class="odd">
+<td>3</td>
+<td><code>src/utakata/replay.py</code></td>
+<td>History to records</td>
+<td><code>_patch()</code>: a hunk with <code>old_count</code> 0 inserts
+after line <code>old_start</code>, otherwise it replaces from
+<code>old_start</code>. <code>commit()</code> takes every old file out
+before applying anything. Adopted files (moved in from an excluded path,
+or text again after being binary) are tracked but never counted.</td>
+</tr>
+<tr class="even">
+<td>4</td>
+<td><code>src/utakata/attribution.py</code></td>
+<td>Agent or person</td>
+<td>Unchanged from <code>unread</code>, so the three tools agree.</td>
+</tr>
+<tr class="odd">
+<td>5</td>
+<td><code>src/utakata/survival.py</code></td>
+<td>The statistics</td>
+<td>Times are binned to the hour. Ties: deaths before censoring.
+<code>difference()</code> resamples each class on its own commits and
+returns the interval of the gap.</td>
+</tr>
+<tr class="even">
+<td>6</td>
+<td><code>src/utakata/analysis.py</code></td>
+<td>The comparison</td>
+<td>The default window starts at the first agent line in scope. A merge
+kills as its branch: agent, person or mixed.</td>
+</tr>
+<tr class="odd">
+<td>7</td>
+<td><code>src/utakata/report.py</code></td>
+<td>Four formats</td>
+<td><code>verdict()</code> reasons only from the gap's interval.
+<code>apart()</code> warns when the classes' median landing dates are
+over 180 days apart.</td>
+</tr>
+<tr class="even">
+<td>8</td>
+<td><code>src/utakata/demo.py</code></td>
+<td>The invented repository</td>
+<td>Fixed dates, so the demo's numbers are the same everywhere (a test
+checks).</td>
+</tr>
+<tr class="odd">
+<td>9</td>
+<td><code>tests/test_replay.py</code></td>
+<td>The core oracle</td>
+<td>The property test replays random edit histories and checks every
+line's origin against <code>git blame -w</code>.</td>
+</tr>
+<tr class="even">
+<td>10</td>
+<td><code>tests/test_hostile.py</code>,
+<code>tests/test_known_limits.py</code></td>
+<td>Strangers' repositories, and honesty</td>
+<td>Each planted config writes a marker if git runs it. Each known false
+alarm and miss in the README has its test.</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="6-decisions">6. Decisions</h2>
+<div class="scroll"><table>
+<thead>
+<tr class="header">
+<th>Decision</th>
+<th>Options considered</th>
+<th>Chosen</th>
+<th>Why it won</th>
+<th>Trade-off accepted</th>
+</tr>
+</thead>
+<tbody>
+<tr class="odd">
+<td>How to follow lines</td>
+<td>Replay first-parent diffs; blame at snapshots (git-of-theseus);
+match line text across history</td>
+<td>Replay</td>
+<td>Exact death commit and the killer's identity, in one pass</td>
+<td>Code moved between files counts as a death</td>
+</tr>
+<tr class="even">
+<td>Clock</td>
+<td>Author time; committer time; wall clock</td>
+<td>Main-line committer time, ending at <code>HEAD</code></td>
+<td>Age should be time on the main line, and the same <code>HEAD</code>
+should give the same numbers any day</td>
+<td>Skewed clocks are clamped and counted, not fixed</td>
+</tr>
+<tr class="odd">
+<td>Statistic</td>
+<td>Share deleted; share deleted within 14 days; Kaplan-Meier</td>
+<td>Kaplan-Meier median plus fixed days</td>
+<td>Agent lines are newer; ignoring censoring would make them look
+longer-lived</td>
+<td>A median far out rests on few lines, so the report prints lines
+followed</td>
+</tr>
+<tr class="even">
+<td>Uncertainty</td>
+<td>None; per-line bootstrap; per-commit bootstrap</td>
+<td>Per commit</td>
+<td>A big commit deleted in one go is one event</td>
+<td>Wider intervals</td>
+</tr>
+<tr class="odd">
+<td>Headline sentence</td>
+<td>Overlap of two intervals; interval of the gap</td>
+<td>Interval of the gap</td>
+<td>Overlap is far too strict a test (the review caught the first
+version doing it)</td>
+<td>The verdict is about one day (90, else 14), not the whole curve</td>
+</tr>
+<tr class="even">
+<td>Baseline window</td>
+<td>Whole history; from the first agent line; matched months</td>
+<td>From the first agent line in scope, with a landing-date warning</td>
+<td>Simple, and the warning says when it is not enough</td>
+<td>Long-running repositories still mix eras unless <code>--since</code>
+is used</td>
+</tr>
+<tr class="odd">
+<td>Patches</td>
+<td>One <code>git diff</code> per file; one patch call per commit</td>
+<td>One call per commit, paired by blob ids</td>
+<td>26 s to 12 s on 1,000 commits</td>
+<td>A commit's patch output is held in memory</td>
+</tr>
+<tr class="even">
+<td>Dependencies</td>
+<td>numpy, lifelines; none</td>
+<td>None</td>
+<td>Nothing to audit, nothing to install but git and Python</td>
+<td>Kaplan-Meier is written by hand, so it is property-tested against a
+brute-force version</td>
+</tr>
+</tbody>
+</table></div>
+<h2 id="7-considered-and-rejected">7. Considered and rejected</h2>
+<ul>
+<li><strong>Cox models with covariates</strong> (file, language, size),
+as in CLSA. More power, but a coefficient is hard to defend on stage and
+hard to check by hand. Kaplan-Meier per class, with filters, is
+something an audience can follow.</li>
+<li><strong>Copy detection (<code>-C</code>) everywhere.</strong> It
+would stop moves counting as deaths, but at the cost of a much slower
+diff and false matches on boilerplate. Planned instead as a targeted
+check at death commits (PLAN 4.1).</li>
+<li><strong>Reading the agent share from commit counts.</strong> One
+agent commit of 2,000 generated lines and one person commit of three
+lines are not comparable; lines are the unit.</li>
+<li><strong>Using the wall clock as the end of follow-up.</strong>
+Results would change every day with no new commits.</li>
+</ul>
+<h2 id="8-testing-and-security">8. Testing and security</h2>
+<p><code>uv run pytest</code> runs 127 tests with 98% coverage; CI runs
+lint, format, type checks and the tests on Python 3.12 and 3.13, then
+builds the demo and measures it.</p>
+<ul>
+<li><strong>Property tests:</strong> replay against
+<code>git blame -w</code> on random edit histories; Kaplan-Meier against
+a brute-force product-limit estimate; lines at risk against a direct
+count; the curve never rises and the median is where it crosses a
+half.</li>
+<li><strong>Integration tests:</strong> real git repositories built in
+temporary folders, with fixed dates, merges, renames, binary files,
+symlinks and submodules.</li>
+<li><strong>Hostile inputs:</strong> a symlink, control characters and
+newlines in paths, an oversized line, a planted textconv, external diff
+and fsmonitor, a partial clone whose lazy fetch would run a planted ssh
+command, a bare repository inside a clone,
+<code>blame.ignoreRevsFile</code>, a forged <code>parent</code> header,
+a caller's token in the environment.</li>
+<li><strong>Independent review</strong> after the tests passed found ten
+issues. The high one: a partial clone (or a bare repository hidden
+inside a fresh clone) could make git fetch a missing object and run the
+repository's own <code>core.sshCommand</code>. Now refused three ways,
+each tested. Medium: oversized files were still diffed and held in
+memory (now git's big-file threshold stops the diff); the verdict
+reasoned from overlapping intervals (now from the gap's own interval);
+the docs said "same months" when the window only starts at the first
+agent line (now a landing-date warning). Low: blame read the
+repository's ignore-revs list; a stray <code>parent</code> header was
+read as a parent; the id check allowed a trailing newline; CI tested one
+Python version; a fuzz run found repeated lines at merges credited to
+another commit (documented and pinned). Not verified: that the pinned
+action SHAs match their tags.</li>
+</ul>
+<h2 id="9-known-limits-and-next-steps">9. Known limits and next
+steps</h2>
+<ul>
+<li>Moves between files, formatter rewraps and reverts of reverts count
+as deaths (false alarms). Agent work without attribution, squash commits
+with an agent trailer, unmerged branches and skewed clocks are misses.
+Repeated lines at merges can be credited to another commit. Each has a
+test.</li>
+<li>A half-life far out on the curve rests on few lines; read "lines
+followed" beside it.</li>
+<li>The window starts at the first agent line and runs to
+<code>HEAD</code> for both classes. In the recorded runs agent lines are
+much newer than person lines, which the report flags.</li>
+<li>Memory grows with the lines alive at once and with one commit's
+patch output.</li>
+<li>Next: follow moves at death commits (4.1), per-directory curves
+(4.2), a job-summary example (4.3).</li>
+</ul>
+<h2 id="10-how-to-extend-it">10. How to extend it</h2>
+<ul>
+<li><strong>A new agent identity:</strong> add it in
+<code>attribution.py</code> here and in <code>unread</code> and
+<code>thalaiyatti</code> together, with a test in
+<code>tests/test_attribution.py</code>.</li>
+<li><strong>A new report field:</strong> compute it in
+<code>analysis.py</code> (on <code>Group</code> or
+<code>Analysis</code>), render it in each format in
+<code>report.py</code>, and add it to
+<code>tests/report.schema.json</code>.</li>
+<li><strong>Follow moves:</strong> at a death in
+<code>replay._patch</code>, collect the dead lines' text, and after the
+commit look for the same lines born in another file in the same commit;
+link them instead of recording a death.</li>
+</ul>
+<h2 id="11-explain-it-back">11. Explain it back</h2>
+<ol type="1">
+<li><strong>Why can't you just compare the share of agent lines deleted
+against the share of person lines deleted?</strong>
+<details><summary>Answer</summary>Agent lines are newer, so fewer of them have had time to die. Lines still alive are censored: Kaplan-Meier uses how long each was watched, so new lines count for exactly as long as they were seen.</details>
+</li>
+<li><strong>Why resample commits rather than lines for the
+intervals?</strong>
+<details><summary>Answer</summary>Lines from one commit are born together and often die together. Treating 2,000 lines deleted in one commit as 2,000 independent events would make the intervals far too narrow.</details>
+</li>
+<li><strong>A merge brings in 50 lines. Who wrote them, and when were
+they born?</strong>
+<details><summary>Answer</summary>Blame at the merge names the commit on the merged branch that wrote each line, which decides agent or person. Their birth is the merge's time, because that is when they landed on the main line.</details>
+</li>
+<li><strong>What could a hostile repository do to utakata, and what
+stops it?</strong>
+<details><summary>Answer</summary>Its config could name a textconv filter, an external diff, an fsmonitor hook, or a lazy fetch that runs its ssh command. Every call turns those off, refuses bare repositories and passes git almost none of the caller's environment. Its text is escaped before it reaches a terminal or the HTML page.</details>
+</li>
+<li><strong>The report says agent lines have a half-life of 231 days and
+person lines 500. Can you say agent code is rewritten twice as
+fast?</strong>
+<details><summary>Answer</summary>Not from that alone. Read the gap's interval (it may include zero), the lines followed at those ages (the tail can be thin), and the landing dates (if agent lines are much newer, the comparison also measures how the repository changed over time).</details>
+</li>
+</ol>
+<h2 id="glossary">Glossary</h2>
+<ul>
+<li><strong>Main line</strong>: the first-parent history from
+<code>HEAD</code> back, what was on the main branch in order.</li>
+<li><strong>Landed</strong>: reached the main line.</li>
+<li><strong>Censored</strong>: still alive when we stopped watching (at
+<code>HEAD</code>, or when the file became unreadable).</li>
+<li><strong>Kaplan-Meier</strong>: an estimate of the share still alive
+at each age that uses censored lines for as long as they were seen.</li>
+<li><strong>Half-life</strong>: the Kaplan-Meier median.</li>
+<li><strong>Bootstrap</strong>: re-running the estimate on resamples of
+the data to see how much it moves.</li>
+<li><strong>Points</strong>: percentage points; a gap of -5 points means
+5% fewer agent lines than person lines still there.</li>
+</ul>
+
+</main>
+<footer><div class="wrap">utakata is in <code>projects/utakata</code> on the <code>build/utakata</code> branch of studio-lab. The real-run numbers are from <code>docs/RUNS.md</code>, 26 December 2026; the demo is invented.</div></footer>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mermaid/10.9.1/mermaid.min.js"></script>
+<script>
+{
+const DATA={"demo":{"label":"Invented demo","note":"Made-up tea stall, built so the curves differ. Not a finding.","notes":["At 90 days, fewer agent lines than person lines are still there (95% interval for agent minus person: -72 to -19 points)."],"gap":{"14":{"low":-0.6631205673758864,"high":-0.15625},"90":{"low":-0.7245762711864407,"high":-0.19047619047619058}},"groups":{"agent":{"lines":210,"commits":9,"deaths":110,"half":40.0,"halfiv":{"low":6.0,"high":null},"follow":135.0,"followed":{"14":108,"30":108,"90":90,"365":0},"killed":{"agent":60,"person":50},"curve":[[1.5,0.9048],[2.0,0.8095],[4.0,0.7619],[6.0,0.7048],[7.0,0.6333],[8.0,0.5143],[40.0,0.4762]]},"person":{"lines":55,"commits":7,"deaths":4,"half":null,"halfiv":{"low":null,"high":null},"follow":128.0,"followed":{"14":45,"30":40,"90":20,"365":0},"killed":{"person":4},"curve":[[128.0,0.7333]]}}},"aider":{"label":"aider, Python","note":"Aider-AI/aider at 5dc9490bb3, lines in *.py.","notes":["At 90 days, the 95% interval for agent minus person (-3 to +9 points) includes zero, so this history does not show a difference there."],"gap":{"14":{"low":-0.06423754102131818,"high":0.04178717349992167},"90":{"low":-0.026146663442370377,"high":0.08652528943594762}},"groups":{"agent":{"lines":19724,"commits":2056,"deaths":4205,"half":null,"halfiv":{"low":null,"high":null},"follow":699.5833333333333,"followed":{"14":16523,"30":16327,"90":15859,"365":15335},"killed":{"person":1526,"agent":1938,"mixed":741},"curve":[[0.0,0.8723],[0.042,0.8649],[0.083,0.8623],[0.125,0.8604],[0.167,0.8601],[0.25,0.86],[0.292,0.8599],[0.333,0.8599],[0.375,0.8598],[0.458,0.8595],[0.542,0.8594],[0.583,0.8593],[0.625,0.859],[0.667,0.8584],[0.708,0.8581],[0.792,0.8576],[0.833,0.8576],[0.875,0.8568],[0.917,0.854],[0.958,0.8531],[1.0,0.8512],[1.042,0.8507],[1.167,0.8505],[1.25,0.8503],[1.458,0.8493],[1.542,0.8491],[1.583,0.8489],[1.625,0.8469],[1.667,0.8469],[1.708,0.846],[1.958,0.8457],[2.0,0.8453],[2.042,0.8449],[2.083,0.8447],[2.292,0.8443],[2.333,0.8441],[2.375,0.8441],[2.5,0.844],[2.542,0.8439],[2.583,0.8437],[2.833,0.8437],[2.917,0.8436],[2.958,0.8435],[3.042,0.8434],[3.208,0.8424],[3.542,0.8423],[3.583,0.8422],[4.125,0.8422],[4.208,0.8421],[4.708,0.842],[4.833,0.842],[5.417,0.8419],[5.542,0.8418],[5.792,0.841],[5.833,0.8408],[5.875,0.8406],[5.917,0.8401],[5.958,0.8401],[6.125,0.8399],[6.25,0.8399],[6.958,0.8395],[7.667,0.8395],[7.958,0.8394],[8.167,0.8394],[8.625,0.8393],[8.75,0.8392],[9.542,0.8388],[10.417,0.8386],[10.458,0.8386],[12.25,0.8379],[12.625,0.8378],[12.958,0.8378],[13.292,0.8377],[14.042,0.8377],[14.25,0.8376],[15.375,0.8374],[16.083,0.8371],[16.125,0.8371],[16.167,0.837],[16.875,0.8369],[17.083,0.8369],[19.208,0.8368],[19.875,0.8367],[20.042,0.8366],[20.125,0.8364],[21.125,0.8361],[21.167,0.8357],[21.208,0.8355],[21.917,0.8337],[22.083,0.8335],[22.167,0.8332],[23.083,0.8331],[24.292,0.8331],[27.375,0.833],[28.25,0.8306],[28.542,0.8306],[30.375,0.8305],[32.292,0.8305],[33.708,0.8304],[33.792,0.8301],[35.0,0.83],[38.792,0.8299],[39.667,0.8297],[39.708,0.8296],[39.75,0.8295],[40.333,0.8294],[40.667,0.8289],[41.417,0.8282],[43.958,0.8282],[47.25,0.8281],[48.75,0.8278],[49.375,0.8261],[51.0,0.826],[61.083,0.8256],[62.667,0.8255],[70.958,0.825],[72.083,0.8103],[75.208,0.81],[76.792,0.8099],[80.125,0.8098],[83.625,0.8097],[86.833,0.8096],[89.042,0.8091],[89.875,0.809],[89.958,0.8089],[90.0,0.8089],[90.042,0.8085],[90.083,0.8084],[90.875,0.8083],[91.75,0.8079],[95.958,0.8078],[96.125,0.8076],[96.875,0.8069],[96.958,0.8068],[97.5,0.806],[97.75,0.8056],[98.0,0.8052],[98.042,0.8049],[98.167,0.8047],[98.375,0.8046],[98.583,0.8045],[98.667,0.8045],[98.708,0.8042],[98.833,0.804],[99.0,0.8037],[99.292,0.8036],[99.708,0.8035],[99.75,0.8034],[102.083,0.8034],[102.125,0.8031],[102.708,0.803],[103.875,0.8029],[104.958,0.8012],[105.667,0.7995],[116.125,0.799],[117.833,0.7987],[117.958,0.7987],[119.083,0.7986],[119.875,0.7983],[120.042,0.7982],[120.833,0.7981],[120.875,0.798],[121.083,0.798],[121.5,0.7947],[121.75,0.7944],[121.792,0.7943],[121.833,0.7942],[121.875,0.7939],[123.083,0.7938],[123.167,0.7937],[124.917,0.7937],[126.375,0.7933],[128.125,0.7933],[130.333,0.793],[132.042,0.7929],[133.125,0.7926],[138.208,0.7925],[143.333,0.7924],[145.0,0.7923],[146.875,0.7922],[155.292,0.7921],[156.667,0.7921],[161.25,0.7919],[162.0,0.7918],[162.917,0.7913],[163.875,0.7911],[164.333,0.7911],[164.917,0.7907],[168.208,0.7907],[168.792,0.7906],[168.917,0.7906],[174.208,0.7904],[177.792,0.7898],[179.083,0.7897],[179.125,0.7897],[191.25,0.7896],[192.125,0.7891],[193.875,0.7891],[202.875,0.7889],[210.0,0.7888],[210.042,0.7888],[220.75,0.7887],[227.208,0.7883],[243.333,0.7882],[243.375,0.7882],[247.875,0.788],[261.833,0.7879],[263.167,0.7879],[266.958,0.7878],[267.542,0.7877],[268.458,0.7874],[299.833,0.7873],[306.25,0.7873],[307.125,0.7872],[318.875,0.7871],[330.167,0.7869],[330.833,0.7868],[350.625,0.7868],[375.917,0.7867],[474.25,0.7865],[572.583,0.7861]]},"person":{"lines":9313,"commits":1514,"deaths":2944,"half":null,"halfiv":{"low":null,"high":null},"follow":699.5833333333333,"followed":{"14":7915,"30":7738,"90":7179,"365":5960},"killed":{"agent":638,"person":1128,"mixed":1178},"curve":[[0.0,0.92],[0.083,0.9104],[0.167,0.9087],[0.25,0.9071],[0.333,0.9066],[0.417,0.9057],[0.5,0.9046],[0.583,0.9038],[0.667,0.9026],[0.75,0.9013],[0.833,0.8992],[0.917,0.8929],[1.0,0.8894],[1.125,0.8884],[1.417,0.8874],[1.542,0.8844],[1.625,0.8836],[1.708,0.8826],[1.833,0.8822],[1.958,0.8796],[2.042,0.8785],[2.167,0.8779],[2.25,0.8776],[2.542,0.8773],[2.667,0.8738],[2.792,0.8733],[2.917,0.8728],[3.042,0.8716],[3.542,0.8687],[3.792,0.8685],[3.917,0.8683],[4.0,0.8672],[4.083,0.8644],[4.167,0.864],[4.708,0.8637],[4.833,0.8627],[5.125,0.8624],[5.542,0.86],[5.667,0.8595],[5.792,0.8591],[5.875,0.8589],[6.208,0.8586],[6.417,0.8584],[6.708,0.8582],[6.958,0.8579],[7.292,0.8576],[7.458,0.8574],[7.75,0.8563],[8.042,0.8554],[8.917,0.8551],[9.292,0.8546],[10.167,0.8541],[10.708,0.8537],[11.417,0.8534],[11.583,0.8531],[11.667,0.8528],[12.125,0.8524],[12.333,0.8521],[12.667,0.8517],[13.292,0.8514],[13.625,0.8512],[13.875,0.8509],[14.042,0.8504],[15.125,0.85],[15.417,0.8498],[15.5,0.8496],[16.042,0.8494],[16.208,0.849],[16.792,0.8485],[17.208,0.8483],[18.792,0.848],[19.042,0.8478],[20.167,0.8474],[21.208,0.8464],[22.083,0.8448],[22.25,0.8438],[22.583,0.8436],[22.833,0.8434],[23.167,0.8425],[23.708,0.8421],[24.292,0.8413],[24.792,0.8395],[25.125,0.8393],[26.292,0.8355],[26.958,0.8345],[27.375,0.8338],[28.583,0.8328],[28.792,0.8326],[29.667,0.8321],[30.25,0.8312],[31.708,0.8304],[32.375,0.8302],[33.792,0.8298],[34.083,0.8295],[34.917,0.8293],[35.625,0.8281],[36.833,0.8279],[37.917,0.8274],[39.292,0.8252],[39.75,0.8249],[40.708,0.8241],[41.0,0.8239],[41.292,0.8237],[41.417,0.8231],[42.0,0.8223],[45.0,0.822],[45.708,0.8204],[47.042,0.8188],[47.833,0.8183],[48.833,0.8179],[49.375,0.8154],[51.0,0.8152],[51.083,0.815],[58.0,0.8148],[59.958,0.8146],[62.0,0.8143],[64.292,0.8141],[72.167,0.7767],[72.25,0.7763],[72.375,0.7761],[88.542,0.7756],[89.125,0.7744],[89.75,0.774],[90.125,0.773],[92.208,0.7724],[96.125,0.7722],[96.875,0.7714],[97.5,0.7711],[97.75,0.7699],[98.0,0.7695],[98.167,0.7665],[98.375,0.7658],[98.833,0.7656],[99.167,0.7651],[99.75,0.7646],[99.958,0.7643],[100.708,0.764],[102.083,0.7632],[103.875,0.7626],[105.667,0.7585],[112.958,0.7581],[113.125,0.7577],[116.125,0.7568],[117.833,0.7546],[119.0,0.7543],[119.875,0.7536],[120.833,0.7534],[121.708,0.7524],[121.875,0.7514],[126.375,0.7438],[128.125,0.7436],[131.875,0.7433],[132.042,0.7431],[133.458,0.7427],[135.917,0.7423],[136.292,0.7414],[137.958,0.7405],[143.625,0.7401],[144.042,0.7378],[146.0,0.7371],[146.667,0.7368],[146.833,0.7365],[147.0,0.7344],[148.917,0.734],[149.083,0.7337],[151.75,0.7331],[152.792,0.7325],[154.75,0.7321],[155.292,0.7307],[156.708,0.7305],[161.25,0.7251],[162.0,0.7249],[162.833,0.7246],[164.042,0.7241],[168.958,0.7236],[169.958,0.7234],[171.042,0.7207],[172.792,0.7186],[176.667,0.7182],[177.792,0.7156],[185.0,0.7145],[185.917,0.7143],[188.958,0.714],[189.917,0.7125],[192.0,0.7114],[193.167,0.7108],[194.0,0.7105],[203.958,0.7086],[208.042,0.7072],[210.042,0.7069],[216.125,0.7067],[219.083,0.7063],[219.25,0.7058],[221.0,0.7056],[221.292,0.7045],[223.875,0.7039],[226.625,0.7034],[227.875,0.7025],[230.75,0.7019],[235.75,0.6974],[253.292,0.697],[253.5,0.6957],[257.0,0.6952],[260.875,0.6929],[265.0,0.6926],[270.417,0.6924],[276.0,0.6909],[276.75,0.6904],[281.083,0.6893],[297.208,0.6891],[299.333,0.6889],[314.0,0.6885],[314.833,0.688],[319.042,0.6878],[320.042,0.6853],[323.0,0.6851],[345.833,0.6846],[368.083,0.6839],[383.625,0.6833],[440.958,0.683],[606.292,0.6823]]}}},"fastmcp":{"label":"fastmcp, Python","note":"PrefectHQ/fastmcp at 45c67f35d4, lines in *.py.","notes":["At 90 days, the 95% interval for agent minus person (-12 to +4 points) includes zero, so this history does not show a difference there.","Agent and person lines landed far apart (median 2026-10-30 and 2026-01-31), so the comparison also measures how fast the repository changed over time; --since narrows the window."],"gap":{"14":{"low":-0.04078980551689537,"high":0.04309821956276616},"90":{"low":-0.12495054508395087,"high":0.042214251919892476}},"groups":{"agent":{"lines":154997,"commits":686,"deaths":44210,"half":230.95833333333331,"halfiv":{"low":227.20833333333331,"high":null},"follow":553.4166666666666,"followed":{"14":116015,"30":102140,"90":47803,"365":6983},"killed":{"person":16550,"mixed":5247,"agent":22413},"curve":[[0.0,0.9978],[0.208,0.9907],[0.458,0.9881],[0.667,0.984],[0.917,0.9814],[1.125,0.9803],[1.417,0.9577],[1.708,0.9485],[1.917,0.9471],[2.167,0.9468],[2.458,0.9463],[2.75,0.9459],[2.958,0.9442],[3.25,0.9394],[3.542,0.9337],[3.75,0.9314],[4.083,0.9309],[4.292,0.929],[4.583,0.9275],[4.875,0.9269],[5.125,0.925],[5.667,0.9131],[6.0,0.9126],[6.25,0.9124],[6.792,0.9103],[7.125,0.9091],[7.625,0.9058],[7.917,0.9051],[8.208,0.9038],[8.583,0.9019],[8.917,0.9013],[9.458,0.9001],[9.917,0.8983],[10.333,0.896],[10.792,0.8956],[11.167,0.8956],[11.792,0.895],[12.375,0.8943],[13.083,0.8939],[13.458,0.8904],[14.125,0.8896],[14.5,0.8893],[14.958,0.889],[15.5,0.8812],[15.75,0.8804],[16.083,0.8771],[16.708,0.8766],[17.125,0.8747],[17.333,0.8731],[18.042,0.8723],[18.417,0.8719],[19.0,0.8681],[19.667,0.8676],[20.125,0.8674],[20.833,0.8672],[21.333,0.867],[21.917,0.8656],[22.625,0.8653],[23.042,0.8616],[23.375,0.8614],[23.583,0.861],[24.375,0.8601],[25.042,0.8586],[25.333,0.8578],[25.708,0.8541],[26.292,0.854],[26.625,0.8526],[27.0,0.8516],[27.917,0.8515],[28.583,0.849],[29.0,0.8478],[29.583,0.8475],[30.0,0.8466],[31.375,0.8463],[31.75,0.846],[32.583,0.8451],[33.0,0.8447],[33.625,0.8418],[34.125,0.8415],[34.917,0.84],[35.583,0.8397],[36.083,0.8351],[36.75,0.8265],[37.583,0.8234],[38.583,0.8232],[39.458,0.8225],[40.75,0.8221],[41.833,0.8218],[42.167,0.8207],[42.958,0.8204],[43.958,0.8202],[44.875,0.82],[45.5,0.8191],[45.917,0.8134],[46.625,0.8107],[47.25,0.8103],[47.917,0.8004],[48.75,0.7999],[49.083,0.7954],[50.75,0.7952],[51.375,0.7947],[52.375,0.7694],[53.292,0.7554],[55.292,0.755],[56.375,0.7548],[57.083,0.7541],[58.667,0.7517],[59.167,0.7515],[60.083,0.751],[61.833,0.7506],[63.5,0.7503],[64.333,0.75],[66.458,0.7483],[68.0,0.7461],[69.917,0.7449],[71.25,0.7447],[72.292,0.7443],[74.208,0.7441],[76.75,0.7357],[79.042,0.7351],[80.292,0.7346],[82.125,0.7344],[83.625,0.7312],[85.167,0.7307],[86.625,0.7303],[87.875,0.73],[89.708,0.7295],[90.958,0.7282],[92.208,0.7272],[94.708,0.7266],[96.042,0.726],[97.0,0.7252],[98.125,0.7232],[100.042,0.723],[101.792,0.7183],[103.333,0.7179],[107.958,0.7138],[108.958,0.7134],[109.958,0.7126],[111.458,0.7097],[112.958,0.7093],[115.5,0.7078],[117.375,0.7072],[118.833,0.7069],[121.167,0.7067],[123.125,0.706],[125.917,0.7053],[127.5,0.6998],[129.708,0.6983],[131.5,0.6979],[133.083,0.6942],[134.917,0.6915],[138.083,0.6913],[138.875,0.6912],[143.083,0.6854],[144.792,0.6809],[146.625,0.6717],[149.042,0.6655],[149.833,0.6652],[153.875,0.6595],[157.417,0.6592],[158.667,0.659],[160.833,0.6555],[162.958,0.655],[164.25,0.6454],[165.5,0.6372],[167.458,0.6358],[171.208,0.6315],[173.833,0.6306],[176.292,0.6301],[178.042,0.6298],[180.125,0.6294],[181.542,0.6254],[183.792,0.6244],[185.333,0.6241],[187.167,0.6216],[189.292,0.6202],[191.083,0.6201],[193.125,0.618],[195.542,0.6178],[198.583,0.6175],[202.833,0.6173],[204.5,0.6142],[205.167,0.6122],[208.917,0.6059],[210.208,0.6051],[212.0,0.6022],[214.958,0.5981],[218.875,0.5964],[221.917,0.5961],[224.208,0.5945],[226.333,0.5794],[227.208,0.5681],[230.25,0.5634],[235.042,0.4822],[239.625,0.4808],[241.792,0.48],[245.667,0.4788],[251.958,0.4772],[252.958,0.4757],[255.542,0.4732],[262.708,0.4727],[268.917,0.4711],[275.667,0.4706],[283.0,0.4703],[295.125,0.4685],[303.083,0.4679],[311.833,0.4676],[323.958,0.4664],[344.417,0.4656],[359.667,0.4643],[366.0,0.4625],[373.833,0.4616],[377.0,0.4571],[388.0,0.4513],[393.0,0.449],[409.958,0.4471],[455.125,0.4451],[483.042,0.4442],[497.208,0.4417],[518.75,0.4405]]},"person":{"lines":329357,"commits":2159,"deaths":117507,"half":null,"halfiv":{"low":438.5,"high":null},"follow":609.5416666666666,"followed":{"14":277595,"30":257788,"90":206161,"365":46742},"killed":{"person":96204,"mixed":9005,"agent":12298},"curve":[[0.0,0.9905],[0.75,0.9718],[1.583,0.9549],[2.333,0.9461],[3.125,0.9348],[3.958,0.9317],[4.75,0.9254],[5.583,0.9211],[6.375,0.9169],[7.125,0.9126],[8.042,0.9046],[8.917,0.9025],[9.667,0.9005],[10.458,0.8979],[11.375,0.8949],[12.208,0.8923],[13.042,0.8897],[14.0,0.8881],[14.917,0.886],[15.917,0.8824],[16.917,0.8817],[17.708,0.8768],[18.542,0.8727],[19.5,0.8705],[20.333,0.8683],[21.25,0.8668],[22.083,0.8638],[22.958,0.8613],[23.792,0.8585],[24.583,0.8547],[25.375,0.851],[26.333,0.8494],[27.333,0.8442],[28.208,0.8434],[29.125,0.8416],[30.25,0.8402],[31.125,0.8389],[32.417,0.8379],[33.583,0.8373],[34.542,0.8362],[35.458,0.8285],[36.333,0.827],[37.542,0.8266],[38.833,0.8258],[39.792,0.8245],[40.875,0.8222],[42.125,0.8202],[43.292,0.8186],[44.208,0.8171],[45.417,0.8162],[46.583,0.8155],[47.667,0.8143],[48.792,0.8127],[49.792,0.8112],[51.0,0.8086],[52.25,0.807],[53.792,0.8058],[54.833,0.8045],[56.083,0.804],[57.292,0.8036],[58.542,0.8004],[60.0,0.7997],[61.375,0.7992],[62.625,0.7988],[63.792,0.795],[64.958,0.7939],[66.042,0.7932],[67.167,0.7919],[68.875,0.7912],[70.125,0.7902],[71.208,0.7892],[72.667,0.7887],[73.875,0.788],[75.417,0.7875],[76.917,0.787],[78.083,0.7862],[79.417,0.7856],[81.0,0.7839],[82.25,0.7834],[83.833,0.7822],[85.083,0.7809],[86.667,0.7798],[88.208,0.7795],[89.625,0.7785],[91.25,0.7778],[92.917,0.7767],[94.167,0.775],[95.5,0.7746],[97.583,0.7735],[98.583,0.772],[100.0,0.7697],[102.042,0.7686],[104.0,0.7669],[105.125,0.766],[106.833,0.7653],[108.708,0.7641],[110.917,0.7631],[112.5,0.7624],[114.083,0.7608],[115.542,0.7592],[117.292,0.759],[118.958,0.758],[120.542,0.7576],[122.125,0.7571],[123.833,0.7548],[125.958,0.7541],[127.292,0.7532],[128.958,0.7514],[131.458,0.7495],[133.292,0.7427],[135.583,0.7398],[137.167,0.7395],[138.625,0.7365],[139.917,0.7361],[141.5,0.7356],[143.5,0.7348],[145.0,0.7342],[146.625,0.7338],[148.167,0.7316],[149.583,0.7276],[151.25,0.7159],[153.458,0.7138],[155.208,0.7077],[157.0,0.7068],[158.625,0.7058],[160.333,0.7049],[162.25,0.7041],[164.083,0.7008],[165.833,0.7004],[167.917,0.6999],[169.375,0.6958],[170.958,0.6932],[173.042,0.6926],[174.625,0.6892],[176.042,0.6866],[177.375,0.6852],[179.458,0.6826],[181.042,0.6804],[182.583,0.6795],[183.917,0.6787],[185.333,0.6769],[188.0,0.6723],[190.042,0.6702],[191.208,0.6693],[192.5,0.6661],[194.083,0.6622],[195.292,0.6611],[196.792,0.6554],[198.167,0.6534],[199.833,0.6507],[201.333,0.6497],[203.292,0.6463],[204.458,0.6453],[205.875,0.6369],[207.958,0.6361],[209.292,0.6312],[211.167,0.6297],[212.875,0.6283],[214.042,0.6269],[215.833,0.6205],[217.417,0.6192],[219.708,0.6184],[222.208,0.618],[224.292,0.6134],[226.0,0.611],[227.958,0.6087],[229.958,0.6079],[232.125,0.607],[234.208,0.6054],[236.917,0.6039],[239.625,0.6023],[241.958,0.6011],[244.208,0.5974],[246.042,0.5944],[248.625,0.5929],[250.458,0.592],[253.417,0.5913],[256.0,0.5901],[258.375,0.5893],[260.375,0.5881],[262.75,0.5862],[266.0,0.5856],[269.625,0.5852],[272.875,0.5829],[275.5,0.5816],[279.833,0.581],[282.833,0.5798],[286.5,0.5794],[288.75,0.5788],[292.958,0.5784],[296.292,0.5779],[299.292,0.5774],[305.208,0.5751],[311.042,0.5743],[315.333,0.5737],[320.333,0.573],[326.875,0.5725],[331.583,0.5716],[337.042,0.5705],[342.25,0.5698],[348.708,0.569],[353.042,0.5675],[360.958,0.5666],[364.083,0.5653],[372.875,0.5646],[382.542,0.5628],[388.958,0.5593],[397.625,0.558],[404.75,0.5559],[412.042,0.5554],[417.875,0.5538],[424.708,0.5522],[431.833,0.5504],[439.708,0.5433],[449.792,0.5418],[460.292,0.5409],[476.542,0.5379],[496.625,0.536],[507.958,0.5292],[526.167,0.5257],[598.833,0.5196]]}}},"pysdk":{"label":"MCP python-sdk, Python","note":"modelcontextprotocol/python-sdk at 528341bdd3, lines in *.py.","notes":["At 90 days, the 95% interval for agent minus person (-13 to +5 points) includes zero, so this history does not show a difference there.","Agent and person lines landed far apart (median 2026-12-18 and 2026-06-09), so the comparison also measures how fast the repository changed over time; --since narrows the window."],"gap":{"14":{"low":-0.020659210496075775,"high":0.04335091084214904},"90":{"low":-0.12700923577350998,"high":0.05187968398291032}},"groups":{"agent":{"lines":36460,"commits":120,"deaths":3429,"half":221.91666666666666,"halfiv":{"low":165.54166666666666,"high":null},"follow":638.4166666666666,"followed":{"14":4825,"30":4733,"90":4240,"365":1947},"killed":{"person":2240,"agent":1189},"curve":[[0.0,0.9997],[0.125,0.9996],[0.458,0.9995],[0.833,0.9927],[0.875,0.9925],[0.917,0.9835],[1.0,0.983],[1.042,0.9823],[1.083,0.9812],[2.292,0.9811],[2.833,0.9809],[2.875,0.9805],[2.917,0.9804],[3.0,0.9804],[3.083,0.98],[3.208,0.9798],[3.333,0.9797],[3.875,0.9796],[4.042,0.9793],[4.083,0.9788],[4.125,0.9787],[4.167,0.9784],[4.833,0.9783],[5.542,0.9755],[5.875,0.975],[6.125,0.9744],[6.208,0.9724],[7.0,0.9723],[7.167,0.9692],[7.875,0.9663],[7.958,0.9657],[8.125,0.9656],[8.708,0.9653],[8.833,0.965],[8.917,0.9631],[9.333,0.9621],[13.625,0.9617],[16.958,0.9615],[17.042,0.9469],[20.833,0.9465],[21.958,0.9454],[24.917,0.9448],[26.417,0.9444],[27.0,0.9442],[28.0,0.9436],[28.25,0.9434],[35.167,0.9362],[35.958,0.935],[36.125,0.9348],[36.958,0.9332],[37.958,0.9324],[38.0,0.9316],[38.833,0.9314],[39.083,0.9308],[39.833,0.9294],[39.875,0.9292],[43.917,0.9288],[44.083,0.9272],[44.583,0.9268],[45.083,0.9264],[45.125,0.925],[45.458,0.924],[46.875,0.9232],[46.917,0.9222],[48.958,0.9198],[50.125,0.8975],[53.083,0.8961],[54.167,0.8939],[54.208,0.8935],[54.375,0.8891],[54.458,0.8866],[55.125,0.8864],[58.083,0.8614],[58.833,0.8612],[60.333,0.8606],[61.792,0.8579],[64.333,0.8567],[66.75,0.8557],[71.792,0.8555],[72.0,0.8551],[75.542,0.8549],[76.083,0.8547],[78.792,0.8469],[83.708,0.8459],[86.083,0.8457],[86.5,0.8453],[86.958,0.8451],[90.25,0.8443],[99.167,0.8439],[102.042,0.8433],[102.083,0.8425],[111.0,0.8417],[112.958,0.8409],[114.792,0.8393],[115.0,0.8363],[115.083,0.8343],[117.958,0.8307],[129.083,0.8305],[133.083,0.8301],[136.667,0.8299],[138.25,0.8289],[140.125,0.8283],[140.75,0.8279],[142.042,0.7238],[142.167,0.7234],[144.292,0.7163],[145.208,0.7161],[146.917,0.7139],[149.0,0.7135],[149.167,0.7133],[149.833,0.7116],[163.917,0.7112],[165.542,0.582],[173.875,0.5782],[174.875,0.578],[186.875,0.5507],[190.083,0.5503],[192.25,0.5499],[198.292,0.5213],[200.125,0.5211],[205.458,0.5141],[206.0,0.5137],[207.917,0.512],[209.833,0.5118],[212.75,0.5106],[212.958,0.5092],[213.0,0.5078],[213.042,0.5074],[213.083,0.507],[216.0,0.5068],[216.875,0.506],[216.958,0.5056],[217.583,0.5003],[217.875,0.5001],[221.917,0.4991],[222.542,0.4987],[224.125,0.4975],[225.5,0.4973],[227.0,0.4967],[231.917,0.493],[235.25,0.4908],[235.333,0.4874],[235.417,0.487],[243.25,0.4868],[245.167,0.4864],[246.583,0.4862],[249.167,0.486],[251.0,0.4835],[274.083,0.4833],[275.125,0.4829],[281.0,0.4814],[281.042,0.4808],[283.958,0.477],[287.167,0.4767],[289.083,0.4761],[298.042,0.475],[316.083,0.4741],[318.333,0.4737],[321.208,0.4735],[329.208,0.4726],[331.625,0.4724],[332.083,0.4711],[336.958,0.4709],[364.042,0.4701],[372.083,0.4699],[373.083,0.4694],[374.208,0.468],[374.25,0.4665],[374.292,0.466],[381.375,0.4646],[385.042,0.4643],[441.125,0.4636],[441.875,0.4546],[447.958,0.4476],[458.125,0.445],[488.375,0.432],[548.375,0.4307]]},"person":{"lines":160414,"commits":550,"deaths":48612,"half":475.8333333333333,"halfiv":{"low":232.08333333333331,"high":null},"follow":648.625,"followed":{"14":151644,"30":148088,"90":132840,"365":19250},"killed":{"person":45144,"agent":3468},"curve":[[0.0,0.9984],[0.458,0.9944],[0.958,0.985],[1.708,0.9788],[2.375,0.9783],[3.375,0.976],[4.083,0.9722],[4.667,0.9706],[5.208,0.9675],[5.875,0.9668],[6.417,0.9619],[7.167,0.9593],[8.0,0.9585],[8.792,0.9582],[9.292,0.9571],[10.167,0.9551],[11.125,0.9545],[12.417,0.9516],[13.458,0.9503],[14.25,0.949],[15.083,0.9486],[17.083,0.9464],[18.125,0.9433],[19.125,0.9425],[20.667,0.9417],[21.5,0.9414],[22.458,0.9406],[23.542,0.9357],[24.75,0.9339],[25.5,0.9333],[26.625,0.9332],[27.25,0.9306],[28.0,0.9285],[28.708,0.9281],[29.708,0.927],[31.167,0.9263],[32.125,0.9249],[33.042,0.9245],[34.292,0.9235],[36.0,0.9165],[36.792,0.9154],[38.25,0.9149],[39.875,0.9133],[41.0,0.9106],[41.958,0.9093],[43.917,0.9088],[45.5,0.9082],[46.833,0.9062],[47.875,0.9052],[48.875,0.8993],[50.042,0.8964],[51.708,0.8959],[52.25,0.8935],[53.917,0.8928],[55.25,0.8924],[56.75,0.8911],[57.958,0.8899],[59.333,0.8877],[60.917,0.8872],[62.083,0.8864],[63.542,0.8858],[64.833,0.8855],[66.542,0.8847],[67.542,0.8837],[69.0,0.8794],[70.292,0.8789],[71.25,0.8774],[73.208,0.8767],[74.792,0.8741],[76.792,0.8662],[78.917,0.8659],[81.792,0.8649],[83.625,0.8595],[85.708,0.8583],[86.958,0.8576],[89.0,0.8572],[90.917,0.8558],[92.083,0.8549],[93.625,0.8534],[95.042,0.8526],[97.125,0.8522],[98.042,0.8518],[99.25,0.8513],[102.083,0.85],[103.625,0.8493],[105.042,0.8479],[107.917,0.8471],[109.208,0.8466],[111.167,0.8421],[112.833,0.8419],[114.042,0.8411],[115.708,0.8406],[117.25,0.8394],[118.875,0.8384],[120.25,0.8373],[122.75,0.8367],[123.958,0.8361],[126.167,0.8354],[127.583,0.8345],[129.042,0.8341],[131.083,0.8298],[133.0,0.8285],[136.0,0.827],[137.167,0.8229],[138.25,0.8221],[140.0,0.8212],[141.417,0.8202],[142.833,0.8144],[143.833,0.8138],[145.417,0.8133],[146.708,0.8121],[148.0,0.8111],[150.083,0.8105],[151.25,0.8101],[153.083,0.8094],[154.083,0.8089],[156.042,0.8081],[157.042,0.8079],[158.708,0.8075],[160.0,0.8062],[162.208,0.8057],[164.792,0.8054],[166.292,0.8047],[168.042,0.8038],[169.208,0.8033],[171.0,0.8024],[171.958,0.8007],[173.167,0.8005],[174.583,0.7999],[175.333,0.7995],[176.917,0.7988],[179.0,0.7983],[180.208,0.7974],[181.792,0.7967],[183.125,0.7954],[185.042,0.7943],[186.125,0.7108],[188.667,0.7103],[190.083,0.7097],[191.875,0.7078],[193.0,0.7062],[194.708,0.7024],[196.25,0.7015],[198.083,0.7001],[199.875,0.699],[202.125,0.6958],[204.0,0.6943],[205.208,0.6902],[207.167,0.6889],[209.917,0.6866],[212.583,0.6837],[213.292,0.6818],[216.083,0.6804],[217.083,0.679],[219.0,0.6779],[220.667,0.6764],[222.542,0.6744],[224.5,0.673],[227.083,0.6721],[229.917,0.6717],[232.0,0.6695],[235.792,0.6539],[238.958,0.6503],[242.083,0.6485],[245.875,0.6474],[247.042,0.6402],[249.042,0.6386],[251.0,0.6371],[252.833,0.6352],[255.125,0.6328],[256.833,0.6308],[258.708,0.6246],[259.75,0.6226],[262.0,0.6187],[264.875,0.6162],[266.667,0.6152],[269.958,0.6093],[273.917,0.6076],[277.25,0.6057],[281.5,0.6016],[285.208,0.6008],[288.208,0.5967],[292.75,0.5961],[295.0,0.5952],[299.292,0.5938],[303.042,0.5932],[307.083,0.592],[311.125,0.5905],[317.792,0.5885],[320.292,0.5867],[324.458,0.5846],[328.875,0.584],[335.125,0.5705],[341.417,0.569],[350.0,0.557],[356.0,0.5544],[361.833,0.5529],[365.167,0.547],[369.875,0.5449],[374.375,0.5412],[381.417,0.5399],[385.042,0.5381],[391.167,0.534],[394.0,0.5298],[396.917,0.5252],[402.375,0.5197],[408.333,0.5185],[411.083,0.5156],[415.208,0.5145],[420.25,0.5106],[428.833,0.5089],[438.417,0.5055],[449.417,0.5045],[457.042,0.5009],[473.125,0.5003],[485.458,0.4947],[525.458,0.4939],[542.083,0.4909],[555.167,0.4898],[588.875,0.4868],[637.083,0.4577]]}}}};
+const keys=Object.keys(DATA);
+const $=id=>document.getElementById(id);
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let cur=keys[0];
+const days=v=>v==null?'not reached':v<10?v.toFixed(1)+' days':Math.round(v)+' days';
+const pct=v=>v==null?'-':Math.round(v*100)+'%';
+const pts=v=>{const n=Math.round(v*100);return n===0?'0':(n>0?'+':'')+n};
+function at(curve,follow,d){if(d>follow)return null;let s=1;for(const [t,v] of curve){if(t>d)break;s=v}return s}
+{const b=$('bub');b.innerHTML=Array.from({length:14},(_,i)=>{const s=6+(i*7)%22;return `<i style="left:${(i*37)%100}%;bottom:${(i*13)%40}px;width:${s}px;height:${s}px;animation-delay:${(i*0.7)%9}s"></i>`}).join('')}
+$('pick').innerHTML=keys.map(k=>`<button type="button" data-k="${k}" aria-pressed="${k===cur}">${esc(DATA[k].label)}</button>`).join('');
+$('pick').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cur=b.dataset.k;for(const x of $('pick').children)x.setAttribute('aria-pressed',String(x.dataset.k===cur));render()});
+$('day').addEventListener('input',()=>readout());
+function draw(){
+const d=DATA[cur],svg=$('chart'),W=svg.clientWidth||600,H=280,L=40,R=10,T=10,B=28;
+const span=Math.max(d.groups.agent.follow,d.groups.person.follow)||1;
+const x=v=>L+(W-L-R)*Math.min(v,span)/span,y=v=>T+(H-T-B)*(1-v);
+let s='';
+for(const v of [0,.25,.5,.75,1])s+=`<line x1="${L}" x2="${W-R}" y1="${y(v)}" y2="${y(v)}" stroke="#24545f"/><text x="${L-6}" y="${y(v)+4}" text-anchor="end">${v*100}%</text>`;
+for(let i=0;i<=4;i++){const v=span*i/4;s+=`<text x="${x(v)}" y="${H-8}" text-anchor="middle">${Math.round(v)}${i===4?' days':''}</text>`}
+for(const [c,col,dash] of [['person','#7fd1e0','6 4'],['agent','#ff8a6b','']]){
+const g=d.groups[c];if(!g.lines)continue;let p=`M${x(0)},${y(1)}`;
+for(const [t,v] of g.curve)p+=`H${x(t)}V${y(v)}`;p+=`H${x(g.follow)}`;
+s+=`<path d="${p}" fill="none" stroke="${col}" stroke-width="2.6" stroke-dasharray="${dash}"/>`;
+if(g.half!=null)s+=`<line x1="${x(g.half)}" x2="${x(g.half)}" y1="${y(.5)}" y2="${y(0)}" stroke="${col}" stroke-dasharray="2 3"/>`}
+const dd=+$('day').value;s+=`<line x1="${x(dd)}" x2="${x(dd)}" y1="${T}" y2="${H-B}" stroke="#e8f6f3" stroke-width="1" opacity=".6"/>`;
+svg.setAttribute('viewBox',`0 0 ${W} ${H}`);svg.innerHTML=s}
+function readout(){
+const d=DATA[cur],dd=+$('day').value;$('dayout').textContent=dd+' days';
+const a=at(d.groups.agent.curve,d.groups.agent.follow,dd),p=at(d.groups.person.curve,d.groups.person.follow,dd);
+$('read').innerHTML=`<div class="a"><b>${pct(a)}</b>of agent lines still there</div><div class="p"><b>${pct(p)}</b>of person lines still there</div><div><b>${a==null||p==null?'-':pts(a-p)}</b>points, agent minus person</div>`;
+draw()}
+function render(){
+const d=DATA[cur],g=d.groups,span=Math.max(g.agent.follow,g.person.follow);
+$('day').max=Math.max(1,Math.floor(span));if(+$('day').value>span)$('day').value=Math.min(90,Math.floor(span));
+$('setnote').textContent=d.note;
+const iv=d.gap['90']||d.gap['14'];const day=d.gap['90']?90:14;
+$('figs').innerHTML=`<div class="fig a"><b>${esc(days(g.agent.half))}</b><span>agent half-life, ${g.agent.lines.toLocaleString('en-GB')} lines</span></div><div class="fig p"><b>${esc(days(g.person.half))}</b><span>person half-life, ${g.person.lines.toLocaleString('en-GB')} lines</span></div>`+(iv?`<div class="fig"><b>${pts(iv.low)} to ${pts(iv.high)}</b><span>95% interval, agent minus person at ${day} days (points)</span></div>`:'');
+$('verdict').textContent=d.notes.join(' ');
+readout()}
+render();
+const ro=new ResizeObserver(draw);ro.observe($('chart'));
+if(window.mermaid){const dark=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light'||document.documentElement.dataset.theme==='dark';mermaid.initialize({startOnLoad:false,theme:dark?'dark':'neutral'});mermaid.run({querySelector:'pre.mermaid'})}
+}
+</script>
+</body>
+</html>

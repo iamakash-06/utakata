@@ -8,6 +8,8 @@ The name is from the opening of the Hojoki (1212): utakata (うたかた) are th
 
 It only reads. It needs git and Python, no model, no service and no network.
 
+On three public repositories (aider, fastmcp, the MCP python-sdk), agent and person lines mostly lasted about as long over their first 90 days. Two windows separate: in fastmcp's Python lines landed since June 2026, 16 points fewer agent lines were still there at 90 days (95% interval -28 to -2), and in aider's Python files that both wrote in, 6 points more were (+2 to +10). Details and caveats: `docs/RUNS.md`, 26 December 2026.
+
 ## Quickstart (two minutes, offline)
 
 Needs git, Python 3.12 or later and [uv](https://docs.astral.sh/uv/).

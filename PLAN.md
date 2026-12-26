@@ -1,4 +1,4 @@
-Last reviewed: none yet
+Last reviewed: 77604df
 
 # utakata: plan
 
@@ -48,7 +48,7 @@ Rules for every task: write the failing test first, then `uv run pytest`, `uv ru
 - [x] [core] 3.2 Independent review and fixes, each with a test
   10 findings after the tests passed. Fixed with tests: a partial clone's lazy fetch and a bare repository inside a clone could run a planted ssh command (high); oversized files were diffed and held in memory; the verdict reasoned from overlapping intervals; the window wording overclaimed "same months"; blame read the repository's ignore-revs list; a stray `parent` header after the author was read as a parent; `_SHA` accepted a trailing newline. Documented with a pinned test: repeated lines at a merge can be credited to another commit (23 of 300 fuzzed histories). CI now tests Python 3.12 and 3.13.
   Not verified: that the pinned action SHAs match their tags (this session cannot read the actions repositories).
-- [ ] [core] 3.3 Walkthrough: `docs/WALKTHROUGH.md` and `docs/walkthrough.html`
+- [x] [core] 3.3 Walkthrough: `docs/WALKTHROUGH.md` and `docs/walkthrough.html`
 
 ## Next
 
@@ -59,3 +59,4 @@ Rules for every task: write the failing test first, then `uv run pytest`, `uv ru
 ## Needs Akash
 
 - His Antigravity review before graduation (lab/ANTIGRAVITY.md).
+- Whether to quote the fastmcp and aider results in a talk, after a rerun on the day (docs/RUNS.md).
