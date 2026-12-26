@@ -57,3 +57,35 @@ def test_miss_backdated_clock_shortens_a_life(repo: GitRepo) -> None:
     result = measure(repo)
     assert result.skewed >= 1
     assert result.groups["agent"].curve.times == (0.0,)  # aged zero, not -3 days
+
+
+def test_miss_merge_alignment_can_credit_the_wrong_commit(tmp_path) -> None:
+    # A merge's lines are found by diffing the main line before and after it, then asking blame
+    # who wrote them. When a file repeats a line, that diff can line up differently from blame's
+    # own per-commit diffs, so a repeated line is credited to another commit. Found by fuzzing.
+    import subprocess
+    from pathlib import Path
+
+    from conftest import real_git
+    from test_replay import _blame_at_head
+
+    from utakata.git import Repo
+    from utakata.replay import replay
+
+    path = tmp_path / "r"
+    path.mkdir()
+    git = real_git()
+    subprocess.run([git, "-C", str(path), "init", "-q", "-b", "main"], check=True)
+    stream = (Path(__file__).parent / "fixtures" / "merge-alignment.fi").read_bytes()
+    subprocess.run([git, "-C", str(path), "fast-import", "--quiet"], input=stream, check=True)
+    subprocess.run([git, "-C", str(path), "checkout", "-q", "main"], check=True)
+    with Repo(path, git=git) as r:
+        tracked = replay(r, r.resolve("HEAD")).files["f1.py"]
+    blame = _blame_at_head(_Existing(path), "f1.py")
+    assert [line.origin for line in tracked] != blame
+    assert len(tracked) == len(blame)
+
+
+class _Existing(GitRepo):
+    def __init__(self, path) -> None:  # an existing repository, not a new one
+        self.path = path

@@ -1,0 +1,171 @@
+blob
+mark :1
+data 70
+beta
+  alpha
+delta
+delta
+
+  alpha
+  alpha
+gamma
+beta
+  alpha
+
+gamma
+
+
+
+reset refs/heads/main
+commit refs/heads/main
+mark :2
+author P <p@x> 1700046800 +0000
+committer P <p@x> 1700046800 +0000
+data 5
+root
+M 100644 :1 f1.py
+
+blob
+mark :3
+data 99
+return x
+return x
+beta
+  alpha
+delta
+delta
+
+  alpha
+  alpha
+gamma
+beta
+  alpha
+return x
+
+  gamma
+
+
+
+commit refs/heads/main
+mark :4
+author P <p@x> 1700115200 +0000
+committer P <p@x> 1700115200 +0000
+data 5
+main
+from :2
+M 100644 :3 f1.py
+
+blob
+mark :5
+data 81
+return x
+return x
+beta
+  alpha
+delta
+delta
+
+  alpha
+  alpha
+gamma
+beta
+  alpha
+
+
+
+commit refs/heads/main
+mark :6
+author P <p@x> 1700176400 +0000
+committer P <p@x> 1700176400 +0000
+data 5
+main
+from :4
+M 100644 :5 f1.py
+
+blob
+mark :7
+data 76
+return x
+  beta
+  alpha
+delta
+delta
+
+  alpha
+  alpha
+gamma
+  beta
+  alpha
+
+
+
+commit refs/heads/main
+mark :8
+author P <p@x> 1700378000 +0000
+committer P <p@x> 1700378000 +0000
+data 5
+main
+from :6
+M 100644 :7 f1.py
+
+blob
+mark :9
+data 66
+return x
+  beta
+return x
+  alpha
+delta
+delta
+
+  alpha
+  alpha
+
+}
+
+
+commit refs/heads/main
+mark :10
+author P <p@x> 1700486000 +0000
+committer P <p@x> 1700486000 +0000
+data 5
+side
+from :8
+M 100644 :9 f1.py
+
+blob
+mark :11
+data 59
+return x
+  alpha
+delta
+alpha
+delta
+
+  alpha
+  alpha
+
+}
+
+}
+
+
+commit refs/heads/main
+mark :12
+author P <p@x> 1700655200 +0000
+committer P <p@x> 1700655200 +0000
+data 5
+side
+from :10
+M 100644 :11 f1.py
+
+commit refs/heads/main
+mark :13
+author P <p@x> 1700658800 +0000
+committer P <p@x> 1700658800 +0000
+data 18
+Merge branch 'b3'
+from :8
+merge :12
+M 100644 :11 f1.py
+

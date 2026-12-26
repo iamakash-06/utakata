@@ -234,3 +234,26 @@ def test_hardened_git_ignores_planted_textconv_and_external_diff(repo: GitRepo, 
         records = replay(r, repo.head()).records
     assert any(r.died for r in records)
     assert not marker.exists()
+
+
+def test_pure_rename_keeps_every_line(repo: GitRepo) -> None:
+    first = repo.commit({"a.py": "".join(f"line {i}\n" for i in range(5))})
+    repo.git("mv", "a.py", "b.py")
+    repo.commit()
+    records, result = run(repo)
+    assert {r.origin for r in records} == {first} and not any(r.died for r in records)
+    assert set(result.files) == {"b.py"}
+
+
+def test_a_missing_patch_is_an_error_when_whitespace_counts(repo: GitRepo, monkeypatch) -> None:
+    import pytest
+
+    from utakata.git import GitError
+
+    repo.commit({"a.py": "one\n"})
+    repo.commit({"a.py": "two\n"})
+    monkeypatch.setattr(Repo, "patches", lambda *a, **k: {})
+    with pytest.raises(GitError, match="no patch"):
+        run(repo, ignore_space=False)
+    records, _ = run(repo)  # with whitespace ignored, a missing patch means no real change
+    assert not any(r.died for r in records)
