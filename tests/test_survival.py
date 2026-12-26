@@ -49,7 +49,9 @@ def test_curve_is_non_increasing_and_median_is_where_it_crosses_half(obs) -> Non
 
 def test_textbook_example_with_censoring() -> None:
     # Six lines: deaths at 1, 2, 2, 4 hours; censored at 3 and 5.
-    curve = kaplan_meier(Counter([(1, True), (2, True), (2, True), (3, False), (4, True), (5, False)]))
+    curve = kaplan_meier(
+        Counter([(1, True), (2, True), (2, True), (3, False), (4, True), (5, False)])
+    )
     assert curve.at(1 * HOUR) == pytest.approx(5 / 6)
     assert curve.at(2 * HOUR) == pytest.approx(0.5)
     assert curve.at(4 * HOUR) == pytest.approx(0.25)

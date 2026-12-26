@@ -128,7 +128,7 @@ def bootstrap(
     """
     if resamples <= 0 or not clusters:
         return None
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # noqa: S311  a seeded resample, not a secret
     medians: list[float] = []
     at: dict[int, list[float]] = {d: [] for d in days}
     for _ in range(resamples):

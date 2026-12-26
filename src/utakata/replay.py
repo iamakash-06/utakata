@@ -84,7 +84,7 @@ class _Replayer:
         for change, old in zip(changes, olds, strict=True):
             born = self._apply(change, old, sha, at)
             if merge and born is not None and born[1]:
-                blame.append((change.new_path, *born))
+                blame.append((change.new_path, born[0], born[1]))
         for path, ranges, lines in blame:
             origins = self.repo.blame(sha, path, ranges)
             positions = [n for start, end in ranges for n in range(start, end + 1)]

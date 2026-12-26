@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import subprocess
 
+from conftest import AGENT, DAY, GitRepo, real_git
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from conftest import AGENT, DAY, GitRepo, real_git
 from utakata.git import Repo
 from utakata.replay import Record, replay
 
@@ -174,7 +174,9 @@ _EDIT = st.tuples(
 )
 
 
-@settings(max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture])
+@settings(
+    max_examples=25, deadline=None, suppress_health_check=[HealthCheck.function_scoped_fixture]
+)
 @given(
     start=st.lists(_WORDS, min_size=0, max_size=12),
     edits=st.lists(st.tuples(st.booleans(), st.lists(_EDIT, min_size=1, max_size=3)), max_size=6),
@@ -195,7 +197,9 @@ def test_replay_matches_git_blame_and_the_file_at_head(tmp_path_factory, start, 
             elif lines:
                 j = i % len(lines)
                 lines[j] = "  " + lines[j]
-        repo.commit({"f.py": "".join(f"{w}\n" for w in lines)}, author=AGENT if agent else ("P", "p@x"))
+        repo.commit(
+            {"f.py": "".join(f"{w}\n" for w in lines)}, author=AGENT if agent else ("P", "p@x")
+        )
     with Repo(repo.path) as r:
         result = replay(r, repo.head())
     tracked = result.files.get("f.py", [])
@@ -209,7 +213,7 @@ def test_replay_matches_git_blame_and_the_file_at_head(tmp_path_factory, start, 
 def test_hardened_git_ignores_planted_textconv_and_external_diff(repo: GitRepo, tmp_path) -> None:
     marker = tmp_path / "ran"
     script = tmp_path / "evil.sh"
-    script.write_text(f"#!/bin/sh\ntouch {marker}\ncat \"$1\"\n")
+    script.write_text(f'#!/bin/sh\ntouch {marker}\ncat "$1"\n')
     script.chmod(0o755)
     repo.commit({".gitattributes": "*.py diff=evil\n", "a.py": "one\ntwo\n"})
     repo.commit({"a.py": "one\nthree\n"})

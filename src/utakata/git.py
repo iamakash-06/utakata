@@ -71,9 +71,7 @@ class Hunk:
 
 
 def _env() -> dict[str, str]:
-    env = {
-        k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k == "GIT_EXEC_PATH"
-    }
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") or k == "GIT_EXEC_PATH"}
     env.update(
         {
             "GIT_CONFIG_NOSYSTEM": "1",
@@ -103,14 +101,14 @@ class Repo:
     def _argv(self, *args: str) -> list[str]:
         return [self._git, "-C", str(self.path), *_SAFE, *args]
 
-    def run(self, *args: str) -> bytes:
+    def run(self, *args: str, env: dict[str, str] | None = None) -> bytes:
         try:
             done = subprocess.run(  # noqa: S603  argument list, revisions checked by resolve()
                 self._argv(*args),
                 capture_output=True,
                 check=False,
                 timeout=600,
-                env=self._env,
+                env={**self._env, **(env or {})},
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             raise GitError(f"git {args[0]} could not run: {exc}") from exc
@@ -164,7 +162,8 @@ class Repo:
                 env=self._env,
             )
         cat = self._cat
-        assert cat.stdin is not None and cat.stdout is not None
+        if cat.stdin is None or cat.stdout is None:  # pragma: no cover  always piped above
+            raise GitError("git cat-file has no pipes")
         if not _SHA.match(oid.encode()):
             raise GitError(f"not an object id: {oid!r}")
         cat.stdin.write(oid.encode() + b"\n")
@@ -197,7 +196,8 @@ class Repo:
                 env=self._env,
             )
         check = self._check
-        assert check.stdin is not None and check.stdout is not None
+        if check.stdin is None or check.stdout is None:  # pragma: no cover  always piped above
+            raise GitError("git cat-file has no pipes")
         check.stdin.write(oid.encode() + b"\n")
         check.stdin.flush()
         header = check.stdout.readline().split()

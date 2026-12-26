@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 
 import pytest
-
 from conftest import GitRepo
+
 from utakata.git import (
     GitError,
     Repo,
@@ -66,7 +66,10 @@ def test_parse_raw_skips_the_root_commit_id_and_refuses_garbage() -> None:
 
 
 def test_parse_hunks_counts_and_binary() -> None:
-    out = b"diff --git a/x b/y\nindex 1..2\n--- a/x\n+++ b/y\n@@ -1 +1,2 @@\n-a\n+b\n+c\n@@ -5,0 +7 @@\n+d\n\\ No newline at end of file\n"
+    out = (
+        b"diff --git a/x b/y\nindex 1..2\n--- a/x\n+++ b/y\n@@ -1 +1,2 @@\n-a\n+b\n+c\n"
+        b"@@ -5,0 +7 @@\n+d\n\\ No newline at end of file\n"
+    )
     hunks = parse_hunks(out)
     assert hunks is not None
     assert [(h.old_start, h.old_count, h.new_start, h.new_count) for h in hunks] == [
