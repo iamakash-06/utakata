@@ -78,7 +78,9 @@ class _Replayer:
 
     def commit(self, sha: str, parent: str | None, merge: bool, at: int) -> None:
         changes = self.repo.changes(parent, sha)
-        self.patches = self.repo.patches(parent, sha, ignore_space=self.ignore_space)
+        self.patches = self.repo.patches(
+            parent, sha, ignore_space=self.ignore_space, max_blob=self.max_blob
+        )
         # Take every old file out first, so a new file at a renamed file's old path in the same
         # commit cannot be mistaken for the renamed file.
         olds = [None if c.status == "A" else self.files.pop(c.old_path, None) for c in changes]
