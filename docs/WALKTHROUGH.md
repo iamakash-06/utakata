@@ -19,7 +19,7 @@ The name is from the opening of the Hojoki (1212): utakata are the bubbles on st
 ## 2. Try it in two minutes
 
 ```sh
-git clone -b build/utakata https://github.com/iamakash-06/studio-lab && cd studio-lab/projects/utakata
+git clone https://github.com/iamakash-06/utakata && cd utakata
 uv sync
 uv run utakata demo /tmp/chai
 uv run utakata measure --repo /tmp/chai

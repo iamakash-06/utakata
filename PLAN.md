@@ -58,5 +58,5 @@ Rules for every task: write the failing test first, then `uv run pytest`, `uv ru
 
 ## Needs Akash
 
-- His Antigravity review before graduation (lab/ANTIGRAVITY.md).
+- The independent review was skipped at Akash's call on 31 December 2026.
 - Whether to quote the fastmcp and aider results in a talk, after a rerun on the day (docs/RUNS.md).

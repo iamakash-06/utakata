@@ -15,7 +15,7 @@ On three public repositories (aider, fastmcp, the MCP python-sdk), agent and per
 Needs git, Python 3.12 or later and [uv](https://docs.astral.sh/uv/).
 
 ```sh
-git clone -b build/utakata https://github.com/iamakash-06/studio-lab && cd studio-lab/projects/utakata
+git clone https://github.com/iamakash-06/utakata && cd utakata
 uv sync
 uv run utakata demo /tmp/chai        # an invented tea stall's order system
 uv run utakata measure --repo /tmp/chai
