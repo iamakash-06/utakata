@@ -114,7 +114,7 @@ The failure paths: a file that turns binary, over 2 MiB, a symlink or an exclude
 ## 7. Considered and rejected
 
 - **Cox models with covariates** (file, language, size), as in CLSA. More power, but a coefficient is hard to defend on stage and hard to check by hand. Kaplan-Meier per class, with filters, is something an audience can follow.
-- **Copy detection (`-C`) everywhere.** It would stop moves counting as deaths, but at the cost of a much slower diff and false matches on boilerplate. Planned instead as a targeted check at death commits (PLAN 4.1).
+- **Copy detection (`-C`) everywhere.** It would stop moves counting as deaths, but at the cost of a much slower diff and false matches on boilerplate. A targeted check at death commits would be the cheaper way to get most of it.
 - **Reading the agent share from commit counts.** One agent commit of 2,000 generated lines and one person commit of three lines are not comparable; lines are the unit.
 - **Using the wall clock as the end of follow-up.** Results would change every day with no new commits.
 
